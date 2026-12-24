@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <title>SUNLINE — Open-World Terminator Expedition</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230b1b3a'/%3E%3Cpath d='M32 2 A30 30 0 0 0 32 62 Z' fill='%23ff9d3b'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23fff2cf'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl-canvas" width="1280" height="720"></canvas>
+    <canvas id="hud-canvas" width="1280" height="720"></canvas>
+    <div id="title-overlay" class="overlay visible" aria-label="SUNLINE Title Screen">
+      <div class="title-card">
+        <div class="title-badge">POLAR TERMINATOR EXPEDITION</div>
+        <h1>SUNLINE</h1>
+        <p class="title-hook">The sun is falling across the frozen frontier. Pilot your brass snow crawler through the golden daylight edge, dismount on foot to ascend towering monuments, and ignite all five Solar Beacons before polar night swallows the coast.</p>
+        <div class="title-controls">
+          <span><b>WASD</b> Move / Drive</span>
+          <span><b>E</b> Crawler / On Foot</span>
+          <span><b>F</b> Ignite Beacon</span>
+          <span><b>M</b> World Map &amp; Route</span>
+          <span><b>SHIFT</b> Boost / Climb</span>
+          <span><b>DRAG</b> Look Horizon</span>
+        </div>
+        <button id="btn-launch" type="button">BEGIN EXPEDITION</button>
+      </div>
+    </div>
+    <div id="end-overlay" class="overlay" aria-label="Expedition Complete">
+      <div class="end-banner">
+        <div>
+          <div id="end-kicker" class="end-kicker">SUNLINE RESTORED</div>
+          <h2 id="end-title">ALL 5 SOLAR BEACONS LIT</h2>
+        </div>
+        <div id="end-stats" class="end-stats"></div>
+        <button id="btn-restart" type="button">NEW RUN [R]</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
