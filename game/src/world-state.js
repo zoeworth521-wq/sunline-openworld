@@ -1,597 +1,232 @@
-// Core open-world game state: sweeping terminator math, brass crawler & on-foot explorer physics, route planning, and mission progression.
+// Core open-world simulation state for SUNLINE v2:
+// Sweeping Terminator, tri-mode traversal (Brass Crawler / On-Foot Climber / Solar Thermal Glider),
+// 4 frontier outposts, geothermal updrafts, living wildlife flocks, and 5-beacon mission progression.
 
-import {
-  EXPLORER_CONFIG,
-  MAIN_EXPEDITION_ORDER,
-  SEA_LEVEL,
-  SUNLINE_DIR,
-  TERMINATOR_CONFIG,
-  VEHICLE_CONFIG,
-  WORLD_RADIUS,
-} from './config.js';
-import { createGeothermalVents, createLandmarks, createSignalCairns, findNearestInteractable } from './landmarks.js';
-import { clamp, lerp } from './random.js';
+import { EXPLORER_CONFIG, GLIDER_CONFIG, MAIN_EXPEDITION_ORDER, SEA_LEVEL, SUNLINE_DIR, TERMINATOR_CONFIG, VEHICLE_CONFIG, WORLD_RADIUS } from './config.js';
+import { createGeothermalVents, createLandmarks, createOutposts, createSignalCairns, findNearestInteractable } from './landmarks.js';
+import { clamp, lerp, mulberry32 } from './random.js';
 import { isInsideWorldBounds, planRoutePoints, surfaceHeight, surfaceNormal } from './terrain.js';
 
-export function terminatorDistance(x, z, sunlinePos) {
-  return x * SUNLINE_DIR.x + z * SUNLINE_DIR.z - sunlinePos;
-}
+export function terminatorDistance(x, z, sunlinePos) { return x * SUNLINE_DIR.x + z * SUNLINE_DIR.z - sunlinePos; }
 
 export function daylightFactorAt(x, z, sunlinePos) {
-  const d = terminatorDistance(x, z, sunlinePos);
-  const hw = TERMINATOR_CONFIG.twilightHalfWidth;
-  const t = clamp((d + hw) / (2 * hw), 0, 1);
+  const hw = TERMINATOR_CONFIG.twilightHalfWidth, t = clamp((terminatorDistance(x, z, sunlinePos) + hw) / (2 * hw), 0, 1);
   return 1 - t * t * (3 - 2 * t);
 }
 
+function createWildlife(seed) {
+  const rand = mulberry32(seed + 7711);
+  const birds = Array.from({ length: 24 }, (_, i) => ({
+    cx: -210 + (i % 6) * 110 + (rand() - 0.5) * 40, cz: -140 + Math.floor(i / 6) * 95 + (rand() - 0.5) * 40,
+    alt: 46 + rand() * 34, radius: 26 + rand() * 34, speed: 0.24 + rand() * 0.22, phase: rand() * 6.28,
+  }));
+  const caribou = Array.from({ length: 16 }, () => {
+    const cal = rand() > 0.65, x = cal ? 90 + (rand() - 0.5) * 70 : -190 + (rand() - 0.5) * 120, z = cal ? 130 + (rand() - 0.5) * 70 : 105 + (rand() - 0.5) * 95;
+    return { x, z, yaw: rand() * 6.28, homeX: x, homeZ: z, phase: rand() * 6.28 };
+  });
+  return { birds, caribou };
+}
+
 export function createWorldState(seed = 1) {
-  const landmarks = createLandmarks();
-  const vents = createGeothermalVents();
-  const cairns = createSignalCairns();
-
-  const startX = -268;
-  const startZ = 150;
-  const startY = surfaceHeight(startX, startZ);
-
+  const sx = -268, sz = 150, sy = surfaceHeight(sx, sz);
   const world = {
-    seed,
-    phase: 'title', // 'title' | 'playing' | 'victory' | 'frozen'
-    elapsed: 0,
-    sunlinePos: TERMINATOR_CONFIG.initialPos,
-    mode: 'vehicle', // 'vehicle' | 'foot'
-    mapOpen: false,
-    headlightsOn: true,
-    activeTargetLandmark: 0,
-    customWaypoint: null,
-    plannedRoute: [],
-    routeDistance: 0,
-    thermal: 94,
-    solar: 96,
-    beaconsLit: 0,
-    cairnsSynced: 0,
-    ventsFound: 0,
-    distanceTraveled: 0,
-    auroraSurge: 0,
-    beaconFlash: 0,
-    toastText: '',
-    toastTimer: 0,
-    interactHint: null,
-    audioEvents: [],
-
-    crawler: {
-      x: startX,
-      y: startY,
-      z: startZ,
-      yaw: -0.48,
-      pitch: 0,
-      roll: 0,
-      speed: 0,
-      vx: 0,
-      vz: 0,
-      steer: 0,
-      treadPhase: 0,
-      boosting: false,
-      dishAngle: 0,
-    },
-
-    explorer: {
-      x: startX - 3.2,
-      y: startY,
-      z: startZ + 1.8,
-      yaw: -0.48,
-      vy: 0,
-      speed: 0,
-      stridePhase: 0,
-      grounded: true,
-      cranking: false,
-    },
-
-    camera: {
-      yaw: -0.48,
-      pitch: 0.24,
-      distance: 15.5,
-      x: startX - 14,
-      y: startY + 7,
-      z: startZ + 8,
-      lookX: startX + 8,
-      lookY: startY + 2.5,
-      lookZ: startZ - 4,
-      override: null,
-    },
-
-    landmarks,
-    vents,
-    cairns,
-    tracks: [],
+    seed, phase: 'title', elapsed: 0, sunlinePos: TERMINATOR_CONFIG.initialPos, mode: 'vehicle',
+    mapOpen: false, headlightsOn: true, activeTargetLandmark: 0, customWaypoint: null, plannedRoute: [], routeDistance: 0,
+    thermal: 94, solar: 96, beaconsLit: 0, outpostsFound: 1, cairnsSynced: 0, ventsFound: 0, distanceTraveled: 0,
+    auroraSurge: 0, beaconFlash: 0, toastText: '', toastTimer: 0, interactHint: null, audioEvents: [],
+    crawler: { x: sx, y: sy, z: sz, yaw: -0.48, pitch: 0, roll: 0, speed: 0, vx: 0, vz: 0, steer: 0, treadPhase: 0, boosting: false, dishAngle: 0 },
+    explorer: { x: sx - 3.2, y: sy, z: sz + 1.8, yaw: -0.48, vy: 0, speed: 0, bank: 0, pitch: 0, stridePhase: 0, grounded: true, cranking: false },
+    camera: { yaw: -0.48, pitch: 0.24, distance: 15.5, x: sx - 14, y: sy + 7, z: sz + 8, lookX: sx + 8, lookY: sy + 2.5, lookZ: sz - 4, override: null },
+    landmarks: createLandmarks(), outposts: createOutposts(), vents: createGeothermalVents(), cairns: createSignalCairns(), wildlife: createWildlife(seed),
   };
-
   rebuildActiveRoute(world);
   return world;
 }
 
-export function pushToast(world, text, duration = 3.2) {
-  world.toastText = text;
-  world.toastTimer = duration;
-}
+export function pushToast(w, text, dur = 3.0) { w.toastText = text; w.toastTimer = dur; }
+export function getActivePosition(w) { return w.mode === 'vehicle' ? w.crawler : w.explorer; }
 
-export function getActivePosition(world) {
-  return world.mode === 'vehicle' ? world.crawler : world.explorer;
+export function selectNextUnlitLandmark(w) {
+  for (const idx of MAIN_EXPEDITION_ORDER) if (!w.landmarks[idx].lit) { w.activeTargetLandmark = idx; w.customWaypoint = null; rebuildActiveRoute(w); return idx; }
+  return w.activeTargetLandmark;
 }
-
-export function selectNextUnlitLandmark(world) {
-  for (const idx of MAIN_EXPEDITION_ORDER) {
-    if (!world.landmarks[idx].lit) {
-      world.activeTargetLandmark = idx;
-      world.customWaypoint = null;
-      rebuildActiveRoute(world);
-      return idx;
-    }
-  }
-  return world.activeTargetLandmark;
+export function setTargetLandmark(w, idx) {
+  if (idx < 0 || idx >= w.landmarks.length) return;
+  w.activeTargetLandmark = idx; w.customWaypoint = null; rebuildActiveRoute(w); pushToast(w, `ROUTE LOCKED: ${w.landmarks[idx].name}`);
 }
-
-export function setTargetLandmark(world, index) {
-  if (index < 0 || index >= world.landmarks.length) return;
-  world.activeTargetLandmark = index;
-  world.customWaypoint = null;
-  rebuildActiveRoute(world);
-  pushToast(world, `ROUTE LOCKED: ${world.landmarks[index].name}`);
+export function setCustomWaypoint(w, x, z) {
+  w.customWaypoint = { x: clamp(x, -WORLD_RADIUS + 25, WORLD_RADIUS - 25), z: clamp(z, -WORLD_RADIUS + 25, WORLD_RADIUS - 25) };
+  rebuildActiveRoute(w); pushToast(w, 'CUSTOM EXPEDITION PIN SET');
 }
-
-export function setCustomWaypoint(world, x, z) {
-  world.customWaypoint = {
-    x: clamp(x, -WORLD_RADIUS + 25, WORLD_RADIUS - 25),
-    z: clamp(z, -WORLD_RADIUS + 25, WORLD_RADIUS - 25),
-  };
-  rebuildActiveRoute(world);
-  pushToast(world, 'CUSTOM EXPEDITION PIN SET');
-}
-
-export function rebuildActiveRoute(world) {
-  const actor = getActivePosition(world);
-  const target = world.customWaypoint ?? world.landmarks[world.activeTargetLandmark];
-  const tx = target.beaconX ?? target.x;
-  const tz = target.beaconZ ?? target.z;
-  const pts = planRoutePoints(actor.x, actor.z, tx, tz);
-  world.plannedRoute = pts;
+export function rebuildActiveRoute(w) {
+  const a = getActivePosition(w), t = w.customWaypoint ?? w.landmarks[w.activeTargetLandmark];
+  const pts = planRoutePoints(a.x, a.z, t.beaconX ?? t.x, t.beaconZ ?? t.z);
+  w.plannedRoute = pts;
   let total = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
-  }
-  world.routeDistance = total;
+  for (let i = 0; i < pts.length - 1; i++) total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+  w.routeDistance = total;
 }
 
-export function toggleVehicleMode(world) {
-  if (world.phase !== 'playing') return false;
-  if (world.mode === 'vehicle') {
-    const c = world.crawler;
-    // Dismount safely on the left side of the crawler cab.
-    const sideAngle = c.yaw - Math.PI * 0.5;
-    const ex = c.x + Math.cos(sideAngle) * 3.8;
-    const ez = c.z + Math.sin(sideAngle) * 3.8;
-    world.explorer.x = ex;
-    world.explorer.z = ez;
-    world.explorer.y = surfaceHeight(ex, ez);
-    world.explorer.yaw = c.yaw;
-    world.explorer.vy = 0;
-    world.explorer.grounded = true;
-    world.explorer.cranking = false;
-    c.speed *= 0.25;
-    c.boosting = false;
-    world.mode = 'foot';
-    world.audioEvents.push('dismount');
-    pushToast(world, 'ON FOOT — CLIMB PLATFORMS & PRESS [F] AT BEACONS');
-    rebuildActiveRoute(world);
-    return true;
+export function toggleVehicleMode(w) {
+  if (w.phase !== 'playing') return false;
+  if (w.mode === 'glider') { w.mode = 'foot'; w.explorer.bank = 0; pushToast(w, 'GLIDER FOLDED — DROPPING TO FOOT'); return true; }
+  if (w.mode === 'vehicle') {
+    const c = w.crawler, side = c.yaw - 1.5708, ex = c.x + Math.cos(side) * 3.8, ez = c.z + Math.sin(side) * 3.8;
+    Object.assign(w.explorer, { x: ex, z: ez, y: surfaceHeight(ex, ez), yaw: c.yaw, vy: 0, bank: 0, grounded: true, cranking: false });
+    c.speed *= 0.25; c.boosting = false; w.mode = 'foot'; w.audioEvents.push('dismount');
+    pushToast(w, 'ON FOOT — [F] BEACONS · [G] SOLAR GLIDER'); rebuildActiveRoute(w); return true;
   }
-
-  const distToCrawler = Math.hypot(world.explorer.x - world.crawler.x, world.explorer.z - world.crawler.z);
-  if (distToCrawler <= VEHICLE_CONFIG.boardRadius) {
-    world.mode = 'vehicle';
-    world.explorer.cranking = false;
-    world.audioEvents.push('mount');
-    pushToast(world, 'BRASS CRAWLER ENGAGED — THERMAL CABIN SEALED');
-    rebuildActiveRoute(world);
-    return true;
+  const dist = Math.hypot(w.explorer.x - w.crawler.x, w.explorer.z - w.crawler.z);
+  if (dist <= VEHICLE_CONFIG.boardRadius) {
+    w.mode = 'vehicle'; w.explorer.cranking = false; w.audioEvents.push('mount');
+    pushToast(w, 'BRASS CRAWLER ENGAGED — THERMAL CABIN SEALED'); rebuildActiveRoute(w); return true;
   }
-
-  pushToast(world, `MOVE WITHIN ${VEHICLE_CONFIG.boardRadius}m OF CRAWLER TO BOARD (${Math.round(distToCrawler)}m)`);
-  return false;
+  pushToast(w, `MOVE WITHIN ${VEHICLE_CONFIG.boardRadius}m OF CRAWLER TO BOARD (${Math.round(dist)}m)`); return false;
 }
 
-export function triggerInteraction(world) {
-  if (world.phase !== 'playing') return false;
-  const actor = getActivePosition(world);
-  const near = findNearestInteractable(world, actor.x, actor.y, actor.z, EXPLORER_CONFIG.interactRadius);
+export function toggleGliderMode(w) {
+  if (w.phase !== 'playing') return false;
+  if (w.mode === 'glider') { w.mode = 'foot'; w.explorer.bank = 0; w.audioEvents.push('dismount'); pushToast(w, 'SOLAR GLIDER FOLDED'); return true; }
+  if (w.mode === 'vehicle') toggleVehicleMode(w);
+  const e = w.explorer;
+  e.y = Math.max(e.y + 3.2, surfaceHeight(e.x, e.z) + 3.2); e.vy = GLIDER_CONFIG.launchBoostY; e.speed = GLIDER_CONFIG.cruiseSpeed;
+  e.grounded = false; e.cranking = false; w.mode = 'glider'; w.audioEvents.push('glider');
+  pushToast(w, 'SOLAR GLIDER DEPLOYED — RIDE THERMAL UPDRAFTS'); return true;
+}
+
+export function triggerInteraction(w) {
+  if (w.phase !== 'playing' || w.mode === 'glider') return false;
+  const a = getActivePosition(w), near = findNearestInteractable(w, a.x, a.y, a.z, EXPLORER_CONFIG.interactRadius);
   if (!near) return false;
-
   if (near.type === 'beacon') {
     const lm = near.item;
-    if (lm.climbRequired && world.mode === 'vehicle') {
-      pushToast(world, `PARK & PRESS [E] TO CLIMB ${lm.name} ON FOOT`);
-      return false;
-    }
-    if (!lm.igniting && !lm.lit) {
-      lm.igniting = true;
-      if (world.mode === 'foot') world.explorer.cranking = true;
-      world.audioEvents.push('beacon-start');
-      pushToast(world, `IGNITING ${lm.name} SOLAR BEACON...`);
-      return true;
-    }
-  } else if (near.type === 'cairn') {
-    syncSignalCairn(world, near.item);
-    return true;
-  }
+    if (lm.climbRequired && w.mode === 'vehicle') { pushToast(w, `PARK & PRESS [E] TO CLIMB ${lm.name} ON FOOT`); return false; }
+    if (!lm.igniting && !lm.lit) { lm.igniting = true; if (w.mode === 'foot') w.explorer.cranking = true; w.audioEvents.push('beacon-start'); pushToast(w, `IGNITING ${lm.name} SOLAR BEACON...`); return true; }
+  } else if (near.type === 'cairn') { syncSignalCairn(w, near.item); return true; }
   return false;
 }
 
-export function syncSignalCairn(world, cairn) {
-  if (cairn.synced) return;
-  cairn.synced = true;
-  world.cairnsSynced += 1;
-  world.thermal = clamp(world.thermal + 22, 0, 100);
-  world.solar = clamp(world.solar + 25, 0, 100);
-  world.sunlinePos = clamp(world.sunlinePos + TERMINATOR_CONFIG.cairnPushback, TERMINATOR_CONFIG.minPos, TERMINATOR_CONFIG.maxPos);
-  world.audioEvents.push('cairn');
-  pushToast(world, `CAIRN SYNCED: ${cairn.name} (+DAYLIGHT EDGE)`);
+export function syncSignalCairn(w, c) {
+  if (c.synced) return;
+  c.synced = true; w.cairnsSynced += 1; w.thermal = clamp(w.thermal + 22, 0, 100); w.solar = clamp(w.solar + 25, 0, 100);
+  w.sunlinePos = clamp(w.sunlinePos + TERMINATOR_CONFIG.cairnPushback, TERMINATOR_CONFIG.minPos, TERMINATOR_CONFIG.maxPos);
+  w.audioEvents.push('cairn'); pushToast(w, `CAIRN SYNCED: ${c.name} (+DAYLIGHT EDGE)`);
 }
 
-export function completeBeaconIgnition(world, lm) {
+export function completeBeaconIgnition(w, lm) {
   if (lm.lit) return;
-  lm.lit = true;
-  lm.igniting = false;
-  lm.igniteProgress = 1;
-  lm.discovered = true;
-  world.beaconsLit += 1;
-  world.explorer.cranking = false;
-  world.thermal = clamp(world.thermal + 45, 0, 100);
-  world.solar = clamp(world.solar + 50, 0, 100);
-  world.beaconFlash = 1.0;
-  world.sunlinePos = clamp(
-    world.sunlinePos + TERMINATOR_CONFIG.beaconPushback,
-    TERMINATOR_CONFIG.minPos,
-    TERMINATOR_CONFIG.maxPos,
-  );
-
-  if (world.beaconsLit >= world.landmarks.length) {
-    world.phase = 'victory';
-    world.auroraSurge = 1.0;
-    world.audioEvents.push('victory');
-    pushToast(world, 'ALL 5 SOLAR BEACONS LIT — SUNLINE RESTORED!', 6.0);
-  } else {
-    world.audioEvents.push('beacon-lit');
-    pushToast(world, `${lm.name} LIT (${world.beaconsLit}/5) — SUNLINE PUSHED EAST`, 4.0);
-    selectNextUnlitLandmark(world);
-  }
+  lm.lit = true; lm.igniting = false; lm.igniteProgress = 1; lm.discovered = true; w.beaconsLit += 1; w.explorer.cranking = false;
+  w.thermal = clamp(w.thermal + 45, 0, 100); w.solar = clamp(w.solar + 50, 0, 100); w.beaconFlash = 1;
+  w.sunlinePos = clamp(w.sunlinePos + TERMINATOR_CONFIG.beaconPushback, TERMINATOR_CONFIG.minPos, TERMINATOR_CONFIG.maxPos);
+  if (w.beaconsLit >= w.landmarks.length) { w.phase = 'victory'; w.auroraSurge = 1; w.audioEvents.push('victory'); pushToast(w, 'ALL 5 SOLAR BEACONS LIT — SUNLINE RESTORED!', 6); }
+  else { w.audioEvents.push('beacon-lit'); pushToast(w, `${lm.name} LIT (${w.beaconsLit}/5) — SUNLINE PUSHED EAST`, 4); selectNextUnlitLandmark(w); }
 }
 
-function updateCrawler(world, input, dt) {
-  const c = world.crawler;
-  const throttle = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-  const steerInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const wantsBoost = Boolean(input.boost && throttle > 0 && world.solar > 3);
-  c.boosting = wantsBoost;
-
-  const topSpeed = wantsBoost ? VEHICLE_CONFIG.boostSpeed : VEHICLE_CONFIG.maxSpeed;
-  const accel = wantsBoost ? VEHICLE_CONFIG.boostAccel : VEHICLE_CONFIG.accel;
-
-  if (throttle > 0) {
-    c.speed += accel * dt;
-  } else if (throttle < 0) {
-    c.speed -= (c.speed > 0 ? VEHICLE_CONFIG.brakeDecel : accel * 0.65) * dt;
-  } else {
-    c.speed -= c.speed * VEHICLE_CONFIG.drag * dt;
-    if (Math.abs(c.speed) < 0.15) c.speed = 0;
-  }
-  c.speed = clamp(c.speed, -VEHICLE_CONFIG.reverseSpeed, topSpeed);
-
-  if (wantsBoost) {
-    world.solar = clamp(world.solar - VEHICLE_CONFIG.boostSolarDrain * dt, 0, 100);
-  }
-
-  c.steer = lerp(c.steer, steerInput, clamp(dt * 8, 0, 1));
-  const turnAuthority = 0.45 + 0.55 * clamp(Math.abs(c.speed) / 10, 0, 1);
-  const revSign = c.speed < -0.5 ? -1 : 1;
-  c.yaw += c.steer * VEHICLE_CONFIG.turnRate * turnAuthority * revSign * dt;
-
-  const fx = Math.cos(c.yaw);
-  const fz = Math.sin(c.yaw);
-  const nextX = c.x + fx * c.speed * dt;
-  const nextZ = c.z + fz * c.speed * dt;
-
-  if (isInsideWorldBounds(nextX, nextZ)) {
-    const nextY = surfaceHeight(nextX, nextZ);
-    const stepDist = Math.max(0.01, Math.hypot(nextX - c.x, nextZ - c.z));
-    const slope = (nextY - c.y) / stepDist;
-    const isSea = nextY <= SEA_LEVEL + 0.12 && nextX > 362;
-    if (slope <= VEHICLE_CONFIG.maxSlope && !isSea) {
-      world.distanceTraveled += stepDist;
-      c.x = nextX;
-      c.z = nextZ;
-      c.y = nextY;
-    } else {
-      // Gentle slope pushback preserves weighty feel without snagging.
-      c.speed *= 0.4;
-    }
-  } else {
-    c.speed *= 0.25;
-  }
-
-  // Align crawler chassis pitch and roll to terrain normal.
+function updateCrawler(w, inp, dt) {
+  const c = w.crawler, thr = (inp.forward ? 1 : 0) - (inp.backward ? 1 : 0), st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  c.boosting = Boolean(inp.boost && thr > 0 && w.solar > 3);
+  const top = c.boosting ? VEHICLE_CONFIG.boostSpeed : VEHICLE_CONFIG.maxSpeed, acc = c.boosting ? VEHICLE_CONFIG.boostAccel : VEHICLE_CONFIG.accel;
+  if (thr > 0) c.speed += acc * dt;
+  else if (thr < 0) c.speed -= (c.speed > 0 ? VEHICLE_CONFIG.brakeDecel : acc * 0.65) * dt;
+  else { c.speed -= c.speed * VEHICLE_CONFIG.drag * dt; if (Math.abs(c.speed) < 0.15) c.speed = 0; }
+  c.speed = clamp(c.speed, -VEHICLE_CONFIG.reverseSpeed, top);
+  if (c.boosting) w.solar = clamp(w.solar - VEHICLE_CONFIG.boostSolarDrain * dt, 0, 100);
+  c.steer = lerp(c.steer, st, clamp(dt * 8, 0, 1));
+  c.yaw += c.steer * VEHICLE_CONFIG.turnRate * (0.45 + 0.55 * clamp(Math.abs(c.speed) / 10, 0, 1)) * (c.speed < -0.5 ? -1 : 1) * dt;
+  const fx = Math.cos(c.yaw), fz = Math.sin(c.yaw), nx = c.x + fx * c.speed * dt, nz = c.z + fz * c.speed * dt;
+  if (isInsideWorldBounds(nx, nz)) {
+    const ny = surfaceHeight(nx, nz), sd = Math.max(0.01, Math.hypot(nx - c.x, nz - c.z));
+    if ((ny - c.y) / sd <= VEHICLE_CONFIG.maxSlope && !(ny <= SEA_LEVEL + 0.15 && nx > 345)) { w.distanceTraveled += sd; c.x = nx; c.z = nz; c.y = ny; }
+    else c.speed *= 0.4;
+  } else c.speed *= 0.25;
   const n = surfaceNormal(c.x, c.z);
-  const forwardSlope = -(n.x * fx + n.z * fz);
-  const rightSlope = n.x * -fz + n.z * fx;
-  c.pitch = lerp(c.pitch, clamp(forwardSlope * 0.9, -0.42, 0.42), clamp(dt * 7, 0, 1));
-  c.roll = lerp(c.roll, clamp(rightSlope * 0.9, -0.36, 0.36), clamp(dt * 7, 0, 1));
-  c.treadPhase += c.speed * dt * 0.85;
-  c.dishAngle += dt * (1.2 + Math.abs(c.speed) * 0.04);
-  c.vx = fx * c.speed;
-  c.vz = fz * c.speed;
-
-  // Keep explorer tucked inside cabin when driving.
-  world.explorer.x = c.x;
-  world.explorer.y = c.y + 1.2;
-  world.explorer.z = c.z;
-  world.explorer.yaw = c.yaw;
-
-  // Leave snow tread marks periodically.
-  if (Math.abs(c.speed) > 2.5) {
-    const last = world.tracks[world.tracks.length - 1];
-    if (!last || Math.hypot(last.x - c.x, last.z - c.z) > 4.5) {
-      world.tracks.push({ x: c.x, y: c.y + 0.08, z: c.z, yaw: c.yaw });
-      if (world.tracks.length > 90) world.tracks.shift();
-    }
-  }
+  c.pitch = lerp(c.pitch, clamp(-(n.x * fx + n.z * fz) * 0.9, -0.42, 0.42), clamp(dt * 7, 0, 1));
+  c.roll = lerp(c.roll, clamp((n.x * -fz + n.z * fx) * 0.9, -0.36, 0.36), clamp(dt * 7, 0, 1));
+  c.treadPhase += c.speed * dt * 0.85; c.dishAngle += dt * (1.2 + Math.abs(c.speed) * 0.04); c.vx = fx * c.speed; c.vz = fz * c.speed;
+  Object.assign(w.explorer, { x: c.x, y: c.y + 1.2, z: c.z, yaw: c.yaw });
 }
 
-function updateExplorer(world, input, dt) {
-  const e = world.explorer;
-  const moveF = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-  const moveR = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-
-  const camYaw = world.camera.yaw;
-  const fwdX = Math.cos(camYaw);
-  const fwdZ = Math.sin(camYaw);
-  const rightX = -fwdZ;
-  const rightZ = fwdX;
-
-  let dirX = fwdX * moveF + rightX * moveR;
-  let dirZ = fwdZ * moveF + rightZ * moveR;
-  const mag = Math.hypot(dirX, dirZ);
-
-  const maxSpd = input.boost ? EXPLORER_CONFIG.sprintSpeed : EXPLORER_CONFIG.walkSpeed;
+function updateExplorer(w, inp, dt) {
+  const e = w.explorer, mf = (inp.forward ? 1 : 0) - (inp.backward ? 1 : 0), mr = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  const fx = Math.cos(w.camera.yaw), fz = Math.sin(w.camera.yaw);
+  let dx = fx * mf - fz * mr, dz = fz * mf + fx * mr; const mag = Math.hypot(dx, dz);
   if (mag > 0.01) {
-    dirX /= mag;
-    dirZ /= mag;
-    const targetYaw = Math.atan2(dirZ, dirX);
-    let diff = targetYaw - e.yaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    e.yaw += diff * clamp(dt * 12, 0, 1);
-    e.speed = lerp(e.speed, maxSpd, clamp(dt * 10, 0, 1));
-    e.cranking = false;
-  } else {
-    e.speed = lerp(e.speed, 0, clamp(dt * 12, 0, 1));
+    dx /= mag; dz /= mag; let diff = Math.atan2(dz, dx) - e.yaw;
+    while (diff > Math.PI) diff -= 6.283; while (diff < -Math.PI) diff += 6.283;
+    e.yaw += diff * clamp(dt * 12, 0, 1); e.speed = lerp(e.speed, inp.boost ? EXPLORER_CONFIG.sprintSpeed : EXPLORER_CONFIG.walkSpeed, clamp(dt * 10, 0, 1)); e.cranking = false;
+  } else e.speed = lerp(e.speed, 0, clamp(dt * 12, 0, 1));
+  const nx = e.x + Math.cos(e.yaw) * e.speed * dt, nz = e.z + Math.sin(e.yaw) * e.speed * dt;
+  if (isInsideWorldBounds(nx, nz)) {
+    const ng = surfaceHeight(nx, nz), sd = Math.max(0.01, Math.hypot(nx - e.x, nz - e.z));
+    if ((ng - e.y) / sd <= EXPLORER_CONFIG.maxSlope) { w.distanceTraveled += sd; e.x = nx; e.z = nz; }
   }
+  if (inp.jump && e.grounded) { e.vy = EXPLORER_CONFIG.jumpSpeed; e.grounded = false; }
+  e.vy -= EXPLORER_CONFIG.gravity * dt; e.y += e.vy * dt;
+  const gY = surfaceHeight(e.x, e.z); if (e.y <= gY) { e.y = gY; e.vy = 0; e.grounded = true; }
+  e.bank = lerp(e.bank, 0, clamp(dt * 8, 0, 1));
+  if (e.grounded && e.speed > 1.2) { const pv = Math.floor(e.stridePhase / Math.PI); e.stridePhase += e.speed * dt * 0.92; if (Math.floor(e.stridePhase / Math.PI) !== pv) w.audioEvents.push('footstep'); }
+}
 
-  const nextX = e.x + Math.cos(e.yaw) * e.speed * dt;
-  const nextZ = e.z + Math.sin(e.yaw) * e.speed * dt;
-  if (isInsideWorldBounds(nextX, nextZ)) {
-    const nextGround = surfaceHeight(nextX, nextZ);
-    const stepDist = Math.max(0.01, Math.hypot(nextX - e.x, nextZ - e.z));
-    const slope = (nextGround - e.y) / stepDist;
-    if (slope <= EXPLORER_CONFIG.maxSlope) {
-      world.distanceTraveled += stepDist;
-      e.x = nextX;
-      e.z = nextZ;
-    }
-  }
-
-  if (input.jump && e.grounded) {
-    e.vy = EXPLORER_CONFIG.jumpSpeed;
-    e.grounded = false;
-  }
-
-  e.vy -= EXPLORER_CONFIG.gravity * dt;
+function updateGlider(w, inp, dt) {
+  const e = w.explorer, st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), bst = Boolean(inp.boost && w.solar > 2);
+  e.yaw += st * GLIDER_CONFIG.turnRate * dt; e.bank = lerp(e.bank, st * 0.45, clamp(dt * 6, 0, 1));
+  e.speed = lerp(e.speed, bst ? GLIDER_CONFIG.boostSpeed : GLIDER_CONFIG.cruiseSpeed, clamp(dt * 3.5, 0, 1));
+  if (bst) w.solar = clamp(w.solar - GLIDER_CONFIG.solarDrain * dt, 0, 100);
+  let up = daylightFactorAt(e.x, e.z, w.sunlinePos) * GLIDER_CONFIG.dayLiftBonus;
+  for (const v of w.vents) if (Math.hypot(v.x - e.x, v.z - e.z) < 36) up = Math.max(up, GLIDER_CONFIG.updraftLift);
+  for (const lm of w.landmarks) if (lm.lit && Math.hypot(lm.x - e.x, lm.z - e.z) < 48) up = Math.max(up, GLIDER_CONFIG.updraftLift * 0.85);
+  e.vy = lerp(e.vy, up - GLIDER_CONFIG.baseSink + (inp.forward ? -1.8 : inp.backward ? 1.5 : 0), clamp(dt * 2.8, 0, 1));
+  e.pitch = clamp(e.vy * 0.03, -0.25, 0.25);
+  const nx = e.x + Math.cos(e.yaw) * e.speed * dt, nz = e.z + Math.sin(e.yaw) * e.speed * dt;
+  if (isInsideWorldBounds(nx, nz)) { w.distanceTraveled += Math.hypot(nx - e.x, nz - e.z); e.x = nx; e.z = nz; }
   e.y += e.vy * dt;
-  const groundY = surfaceHeight(e.x, e.z);
-  if (e.y <= groundY) {
-    e.y = groundY;
-    e.vy = 0;
-    e.grounded = true;
-  }
-
-  if (e.grounded && e.speed > 1.2) {
-    const prevCycle = Math.floor(e.stridePhase / Math.PI);
-    e.stridePhase += e.speed * dt * 0.92;
-    if (Math.floor(e.stridePhase / Math.PI) !== prevCycle) {
-      world.audioEvents.push('footstep');
-    }
-  }
+  const gY = surfaceHeight(e.x, e.z);
+  if (e.y <= gY + 0.35) { e.y = gY; e.vy = 0; e.grounded = true; e.bank = 0; e.pitch = 0; w.mode = 'foot'; w.audioEvents.push('footstep'); pushToast(w, 'TOUCHDOWN — ON FOOT'); }
 }
 
-function updateThermalAndDiscovery(world, dt) {
-  const actor = getActivePosition(world);
-  const dayFactor = daylightFactorAt(actor.x, actor.z, world.sunlinePos);
+function updateThermalAndDiscovery(w, dt) {
+  const a = getActivePosition(w), day = daylightFactorAt(a.x, a.z, w.sunlinePos);
+  let oasis = false;
+  for (const lm of w.landmarks) { const d = Math.hypot(lm.x - a.x, lm.z - a.z); if (d < 85 && !lm.discovered) { lm.discovered = true; pushToast(w, `DISCOVERED: ${lm.name}`); } if (lm.lit && d < 50) oasis = true; }
+  for (const op of w.outposts) if (Math.hypot(op.x - a.x, op.z - a.z) < 34) { oasis = true; if (!op.discovered) { op.discovered = true; w.outpostsFound += 1; w.audioEvents.push('vent'); pushToast(w, `OUTPOST CAMPFIRE: ${op.name.toUpperCase()} (+WARMTH)`); } }
+  for (const v of w.vents) if (Math.hypot(v.x - a.x, v.z - a.z) < v.radius) { oasis = true; if (!v.discovered) { v.discovered = true; w.ventsFound += 1; w.audioEvents.push('vent'); pushToast(w, `GEOTHERMAL UPDRAFT: ${v.name}`); } }
+  for (const c of w.cairns) if (!c.synced && Math.hypot(c.x - a.x, c.z - a.z) < 12) syncSignalCairn(w, c);
 
-  // Check warm oases (lit solar beacons or geothermal vents).
-  let inOasis = false;
-  for (const lm of world.landmarks) {
-    const d = Math.hypot(lm.x - actor.x, lm.z - actor.z);
-    if (d < 85 && !lm.discovered) {
-      lm.discovered = true;
-      pushToast(world, `DISCOVERED: ${lm.name}`);
-    }
-    if (lm.lit && d < 46) {
-      inOasis = true;
-    }
-  }
+  if (oasis) { w.thermal = clamp(w.thermal + EXPLORER_CONFIG.oasisThermalGain * dt, 0, 100); w.solar = clamp(w.solar + 8 * dt, 0, 100); }
+  else if (day > 0.42) { w.thermal = clamp(w.thermal + EXPLORER_CONFIG.dayThermalGain * day * dt, 0, 100); w.solar = clamp(w.solar + EXPLORER_CONFIG.daySolarGain * day * dt, 0, 100); }
+  else w.thermal = clamp(w.thermal - (w.mode === 'vehicle' ? VEHICLE_CONFIG.nightThermalDrain : EXPLORER_CONFIG.nightThermalDrain) * (1 - day) * dt, 0, 100);
 
-  for (const vent of world.vents) {
-    const d = Math.hypot(vent.x - actor.x, vent.z - actor.z);
-    if (d < vent.radius) {
-      inOasis = true;
-      if (!vent.discovered) {
-        vent.discovered = true;
-        world.ventsFound += 1;
-        world.audioEvents.push('vent');
-        pushToast(world, `GEOTHERMAL WARMTH: ${vent.name}`);
-      }
-    }
-  }
-
-  for (const cairn of world.cairns) {
-    if (!cairn.synced && Math.hypot(cairn.x - actor.x, cairn.z - actor.z) < 11) {
-      syncSignalCairn(world, cairn);
-    }
-  }
-
-  // Thermal core & solar charge simulation.
-  if (inOasis) {
-    world.thermal = clamp(world.thermal + EXPLORER_CONFIG.oasisThermalGain * dt, 0, 100);
-    world.solar = clamp(world.solar + 8 * dt, 0, 100);
-  } else if (dayFactor > 0.42) {
-    world.thermal = clamp(world.thermal + EXPLORER_CONFIG.dayThermalGain * dayFactor * dt, 0, 100);
-    world.solar = clamp(world.solar + EXPLORER_CONFIG.daySolarGain * dayFactor * dt, 0, 100);
-  } else {
-    const nightWeight = 1 - dayFactor;
-    const drain = world.mode === 'vehicle' ? VEHICLE_CONFIG.nightThermalDrain : EXPLORER_CONFIG.nightThermalDrain;
-    world.thermal = clamp(world.thermal - drain * nightWeight * dt, 0, 100);
-  }
-
-  // Advance any currently igniting beacon.
-  for (const lm of world.landmarks) {
-    if (lm.igniting && !lm.lit) {
-      lm.igniteProgress = clamp(lm.igniteProgress + dt / EXPLORER_CONFIG.igniteDuration, 0, 1);
-      if (lm.igniteProgress >= 1) {
-        completeBeaconIgnition(world, lm);
-      }
-    }
-  }
-
-  // Update contextual interaction prompt.
-  const near = findNearestInteractable(world, actor.x, actor.y, actor.z, EXPLORER_CONFIG.interactRadius);
-  if (near && near.type === 'beacon') {
-    const lm = near.item;
-    if (lm.igniting) {
-      world.interactHint = `IGNITING ${lm.name} — ${Math.round(lm.igniteProgress * 100)}%`;
-    } else if (lm.climbRequired && world.mode === 'vehicle') {
-      world.interactHint = `[E] DISMOUNT TO CLIMB ${lm.name}`;
-    } else {
-      world.interactHint = `[F] IGNITE ${lm.name} BEACON`;
-    }
-  } else if (near && near.type === 'cairn') {
-    world.interactHint = `[F] SYNC ${near.item.name.toUpperCase()}`;
-  } else if (world.mode === 'foot') {
-    const dCrawl = Math.hypot(world.explorer.x - world.crawler.x, world.explorer.z - world.crawler.z);
-    if (dCrawl <= VEHICLE_CONFIG.boardRadius) {
-      world.interactHint = '[E] BOARD BRASS CRAWLER';
-    } else {
-      world.interactHint = null;
-    }
-  } else {
-    world.interactHint = null;
-  }
-
-  if (world.thermal <= 0 && world.phase === 'playing') {
-    world.phase = 'frozen';
-    world.audioEvents.push('freeze');
-    pushToast(world, 'THERMAL CORE DEPLETED — PRESS [R] TO RELAUNCH', 6.0);
-  }
+  for (const lm of w.landmarks) if (lm.igniting && !lm.lit) { lm.igniteProgress = clamp(lm.igniteProgress + dt / EXPLORER_CONFIG.igniteDuration, 0, 1); if (lm.igniteProgress >= 1) completeBeaconIgnition(w, lm); }
+  const near = findNearestInteractable(w, a.x, a.y, a.z, EXPLORER_CONFIG.interactRadius);
+  if (w.mode === 'glider') w.interactHint = '[G] FOLD GLIDER · RIDE THERMAL UPDRAFTS';
+  else if (near && near.type === 'beacon') w.interactHint = near.item.igniting ? `IGNITING ${near.item.name} — ${Math.round(near.item.igniteProgress * 100)}%` : near.item.climbRequired && w.mode === 'vehicle' ? `[E] DISMOUNT TO CLIMB ${near.item.name}` : `[F] IGNITE ${near.item.name} BEACON`;
+  else if (near && near.type === 'cairn') w.interactHint = `[F] SYNC ${near.item.name.toUpperCase()}`;
+  else if (w.mode === 'foot' && Math.hypot(w.explorer.x - w.crawler.x, w.explorer.z - w.crawler.z) <= VEHICLE_CONFIG.boardRadius) w.interactHint = '[E] BOARD CRAWLER · [G] DEPLOY GLIDER';
+  else w.interactHint = null;
+  if (w.thermal <= 0 && w.phase === 'playing') { w.phase = 'frozen'; w.audioEvents.push('freeze'); pushToast(w, 'THERMAL CORE DEPLETED — PRESS [R] TO RELAUNCH', 6); }
 }
 
-function updateCamera(world, dt) {
-  if (world.camera.override) {
-    const ov = world.camera.override;
-    world.camera.x = ov.x;
-    world.camera.y = ov.y;
-    world.camera.z = ov.z;
-    world.camera.lookX = ov.lookX;
-    world.camera.lookY = ov.lookY;
-    world.camera.lookZ = ov.lookZ;
-    return;
-  }
-
-  const actor = getActivePosition(world);
-  const cam = world.camera;
-
-  if (world.mode === 'vehicle') {
-    // Gently align chase camera behind the crawler while still allowing mouse orbit.
-    let diff = world.crawler.yaw - cam.yaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    if (Math.abs(world.crawler.speed) > 1.5) {
-      cam.yaw += diff * clamp(dt * 1.9, 0, 1);
-    }
-    cam.distance = lerp(cam.distance, world.crawler.boosting ? 17.8 : 15.2, clamp(dt * 4, 0, 1));
-  } else {
-    cam.distance = lerp(cam.distance, 8.8, clamp(dt * 5, 0, 1));
-  }
-
-  const horiz = Math.cos(cam.pitch) * cam.distance;
-  const vert = Math.sin(cam.pitch) * cam.distance + (world.mode === 'vehicle' ? 3.8 : 2.8);
-  const desiredX = actor.x - Math.cos(cam.yaw) * horiz;
-  const desiredZ = actor.z - Math.sin(cam.yaw) * horiz;
-  const minGround = surfaceHeight(desiredX, desiredZ) + 2.2;
-  const desiredY = Math.max(actor.y + vert, minGround);
-
-  const smooth = clamp(dt * 7.5, 0, 1);
-  cam.x = lerp(cam.x, desiredX, smooth);
-  cam.y = lerp(cam.y, desiredY, smooth);
-  cam.z = lerp(cam.z, desiredZ, smooth);
-
-  // Frame the distant horizon & landmarks slightly ahead of the player.
-  const lead = world.mode === 'vehicle' ? 18 : 9;
-  cam.lookX = lerp(cam.lookX, actor.x + Math.cos(cam.yaw) * lead, smooth);
-  cam.lookY = lerp(cam.lookY, actor.y + (world.mode === 'vehicle' ? 3.6 : 2.1), smooth);
-  cam.lookZ = lerp(cam.lookZ, actor.z + Math.sin(cam.yaw) * lead, smooth);
+function updateCamera(w, dt) {
+  if (w.camera.override) { Object.assign(w.camera, w.camera.override); return; }
+  const a = getActivePosition(w), cam = w.camera, fYaw = w.mode === 'vehicle' ? w.crawler.yaw : w.mode === 'glider' ? w.explorer.yaw : cam.yaw;
+  if (w.mode !== 'foot') { let d = fYaw - cam.yaw; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; if (w.mode === 'glider' || Math.abs(w.crawler.speed) > 1.5) cam.yaw += d * clamp(dt * 2.2, 0, 1); }
+  cam.distance = lerp(cam.distance, w.mode === 'glider' ? 12.5 : w.mode === 'vehicle' ? (w.crawler.boosting ? 17.5 : 15) : 8.8, clamp(dt * 4.5, 0, 1));
+  const hz = Math.cos(cam.pitch) * cam.distance, vt = Math.sin(cam.pitch) * cam.distance + (w.mode === 'vehicle' ? 3.8 : 2.8);
+  const dx = a.x - Math.cos(cam.yaw) * hz, dz = a.z - Math.sin(cam.yaw) * hz, dy = Math.max(a.y + vt, surfaceHeight(dx, dz) + 2.2), sm = clamp(dt * 7.5, 0, 1), ld = w.mode === 'vehicle' ? 18 : w.mode === 'glider' ? 14 : 9;
+  cam.x = lerp(cam.x, dx, sm); cam.y = lerp(cam.y, dy, sm); cam.z = lerp(cam.z, dz, sm);
+  cam.lookX = lerp(cam.lookX, a.x + Math.cos(cam.yaw) * ld, sm); cam.lookY = lerp(cam.lookY, a.y + (w.mode === 'vehicle' ? 3.4 : 2), sm); cam.lookZ = lerp(cam.lookZ, a.z + Math.sin(cam.yaw) * ld, sm);
 }
 
-export function stepWorld(world, input, rawDt) {
+export function stepWorld(w, inp, rawDt) {
   const dt = clamp(rawDt, 0, 0.05);
-  world.audioEvents.length = 0;
-
-  if (world.toastTimer > 0) {
-    world.toastTimer = Math.max(0, world.toastTimer - dt);
-  }
-  if (world.beaconFlash > 0) {
-    world.beaconFlash = Math.max(0, world.beaconFlash - dt * 0.7);
-  }
-
-  if (world.phase === 'title') {
-    world.elapsed += dt;
-    // Gentle scenic camera drift over the sunlit Spire & encroaching blue gorge on title screen.
-    const orbit = -0.52 + Math.sin(world.elapsed * 0.14) * 0.12;
-    world.camera.yaw = orbit;
-    updateCamera(world, dt);
-    return;
-  }
-
-  if (world.phase === 'playing') {
-    world.elapsed += dt;
-    world.sunlinePos = clamp(
-      world.sunlinePos - TERMINATOR_CONFIG.sweepSpeed * dt,
-      TERMINATOR_CONFIG.minPos,
-      TERMINATOR_CONFIG.maxPos,
-    );
-
-    if (!world.mapOpen) {
-      if (world.mode === 'vehicle') {
-        updateCrawler(world, input, dt);
-      } else {
-        updateExplorer(world, input, dt);
-      }
-      updateThermalAndDiscovery(world, dt);
-    }
-
-    // Periodically refresh dynamic route distance from current position.
-    if (Math.floor(world.elapsed * 4) !== Math.floor((world.elapsed - dt) * 4)) {
-      rebuildActiveRoute(world);
-    }
-  } else if (world.phase === 'victory') {
-    world.elapsed += dt;
-    world.auroraSurge = lerp(world.auroraSurge, 1.0, clamp(dt * 1.5, 0, 1));
-  }
-
-  updateCamera(world, dt);
+  w.audioEvents.length = 0;
+  if (w.toastTimer > 0) w.toastTimer = Math.max(0, w.toastTimer - dt);
+  if (w.beaconFlash > 0) w.beaconFlash = Math.max(0, w.beaconFlash - dt * 0.7);
+  if (w.phase === 'title') { w.elapsed += dt; w.camera.yaw = -0.52 + Math.sin(w.elapsed * 0.14) * 0.12; updateCamera(w, dt); return; }
+  if (w.phase === 'playing') {
+    w.elapsed += dt; w.sunlinePos = clamp(w.sunlinePos - TERMINATOR_CONFIG.sweepSpeed * dt, TERMINATOR_CONFIG.minPos, TERMINATOR_CONFIG.maxPos);
+    if (!w.mapOpen) { if (w.mode === 'vehicle') updateCrawler(w, inp, dt); else if (w.mode === 'glider') updateGlider(w, inp, dt); else updateExplorer(w, inp, dt); updateThermalAndDiscovery(w, dt); }
+    if (Math.floor(w.elapsed * 4) !== Math.floor((w.elapsed - dt) * 4)) rebuildActiveRoute(w);
+  } else if (w.phase === 'victory') { w.elapsed += dt; w.auroraSurge = lerp(w.auroraSurge, 1, clamp(dt * 1.5, 0, 1)); }
+  updateCamera(w, dt);
 }

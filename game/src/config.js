@@ -1,48 +1,61 @@
-// Core simulation constants, landmark definitions, road graph, and camera presets for SUNLINE.
+// SUNLINE v2 simulation constants: 5 biomes, 5 monumental Solar Beacons, 4 frontier outposts,
+// geothermal vents, signal cairns, road graph, and tri-mode traversal (crawler / foot / solar glider).
 
 export const WORLD_RADIUS = 500;
-export const SEA_LEVEL = 0.0;
+export const SEA_LEVEL = 2.2;
+export const RIVER_LEVEL = 4.8;
 
-// Normalized vector pointing from golden daylight (West-Southwest) into polar night (East-Northeast).
+// Unit vector pointing from sunlit golden West-Southwest toward deep cobalt Polar Night East-Northeast.
 export const SUNLINE_DIR = Object.freeze({ x: 0.8799, z: 0.4751 });
 
 export const TERMINATOR_CONFIG = Object.freeze({
-  initialPos: -40,       // Starts cutting near the western valley
-  sweepSpeed: 1.85,      // Meters per second westward advance of polar night
+  initialPos: -45,
+  sweepSpeed: 1.8,
   minPos: -430,
   maxPos: 390,
-  beaconPushback: 78,    // Each lit Solar Beacon pushes polar night back
+  beaconPushback: 78,
   cairnPushback: 32,
-  twilightHalfWidth: 34, // World-space meters of golden-coral sunset seam
+  twilightHalfWidth: 26,
 });
 
 export const VEHICLE_CONFIG = Object.freeze({
-  maxSpeed: 38,
-  boostSpeed: 54,
+  maxSpeed: 39,
+  boostSpeed: 55,
   reverseSpeed: 16,
-  accel: 26,
-  boostAccel: 42,
-  brakeDecel: 44,
+  accel: 27,
+  boostAccel: 44,
+  brakeDecel: 45,
   drag: 1.45,
-  turnRate: 1.75,
+  turnRate: 1.8,
   maxSlope: 0.56,
-  boardRadius: 20,
-  boostSolarDrain: 18,
-  nightThermalDrain: 1.05,
+  boardRadius: 22,
+  boostSolarDrain: 17,
+  nightThermalDrain: 1.0,
 });
 
 export const EXPLORER_CONFIG = Object.freeze({
-  walkSpeed: 11.5,
-  sprintSpeed: 17.5,
-  jumpSpeed: 10.5,
+  walkSpeed: 12.0,
+  sprintSpeed: 18.0,
+  jumpSpeed: 11.2,
   gravity: 26,
-  maxSlope: 0.92,
-  nightThermalDrain: 3.4,
+  maxSlope: 0.94,
+  nightThermalDrain: 3.2,
   dayThermalGain: 14,
-  daySolarGain: 15,
+  daySolarGain: 16,
   oasisThermalGain: 28,
   igniteDuration: 2.0,
   interactRadius: 15,
+});
+
+export const GLIDER_CONFIG = Object.freeze({
+  cruiseSpeed: 28,
+  boostSpeed: 38,
+  turnRate: 1.9,
+  baseSink: 2.4,
+  updraftLift: 11.5,
+  dayLiftBonus: 1.2,
+  launchBoostY: 9.5,
+  solarDrain: 5.5,
 });
 
 export const LANDMARK_SPECS = Object.freeze([
@@ -50,11 +63,10 @@ export const LANDMARK_SPECS = Object.freeze([
     id: 'solar-spire',
     code: '01',
     name: 'SOLAR SPIRE',
-    subtitle: 'Western Sunlit Promontory',
+    subtitle: 'Amber Pine Promontory',
     kind: 'spire',
     x: -295,
     z: 165,
-    plateauRadius: 34,
     beaconOffset: { x: 0, y: 3.0, z: 0 },
     parkingSpot: { x: -268, z: 150, yaw: -0.45 },
     climbRequired: false,
@@ -64,13 +76,12 @@ export const LANDMARK_SPECS = Object.freeze([
     id: 'fractured-viaduct',
     code: '02',
     name: 'FRACTURED VIADUCT',
-    subtitle: 'Glacial Gorge Archway',
+    subtitle: 'Emerald Gorge Archway',
     kind: 'viaduct',
     x: -90,
     z: 55,
-    plateauRadius: 20,
     beaconOffset: { x: 2.5, y: 2.2, z: 4.5 },
-    parkingSpot: { x: -112, z: 66, yaw: -0.5 },
+    parkingSpot: { x: -116, z: 68, yaw: -0.5 },
     climbRequired: false,
     accentColor: '#ff944d',
   },
@@ -82,7 +93,6 @@ export const LANDMARK_SPECS = Object.freeze([
     kind: 'observatory',
     x: 85,
     z: -145,
-    plateauRadius: 36,
     beaconOffset: { x: -3, y: 4.6, z: 10 },
     parkingSpot: { x: 54, z: -118, yaw: -0.78 },
     climbRequired: true,
@@ -92,11 +102,10 @@ export const LANDMARK_SPECS = Object.freeze([
     id: 'geothermal-cistern',
     code: '04',
     name: 'GEOTHERMAL CISTERN',
-    subtitle: 'Steaming Basalt Caldera',
+    subtitle: 'Steaming Oasis Caldera',
     kind: 'cistern',
     x: 115,
     z: 140,
-    plateauRadius: 42,
     beaconOffset: { x: 0, y: 3.4, z: 0 },
     parkingSpot: { x: 82, z: 118, yaw: 0.62 },
     climbRequired: false,
@@ -110,12 +119,18 @@ export const LANDMARK_SPECS = Object.freeze([
     kind: 'lighthouse',
     x: 325,
     z: -20,
-    plateauRadius: 38,
     beaconOffset: { x: -6, y: 3.2, z: 0 },
     parkingSpot: { x: 290, z: -12, yaw: -0.22 },
     climbRequired: true,
     accentColor: '#ffe07a',
   },
+]);
+
+export const OUTPOST_SPECS = Object.freeze([
+  { id: 'outpost-timber', name: 'Timber Crossing', x: -144, z: 116, cabins: 4, hasTurbine: true },
+  { id: 'outpost-gorge', name: 'Gorge Watch', x: -18, z: 30, cabins: 3, hasTurbine: true },
+  { id: 'outpost-summit', name: 'Summit Basecamp', x: 56, z: -124, cabins: 3, hasTurbine: false },
+  { id: 'outpost-cape', name: 'Cape Haven', x: 300, z: 10, cabins: 3, hasTurbine: true },
 ]);
 
 export const GEOTHERMAL_VENTS = Object.freeze([
@@ -135,7 +150,6 @@ export const SIGNAL_CAIRNS = Object.freeze([
   { id: 'cairn-cape', name: 'Polar Cape Cairn', x: 256, z: -56 },
 ]);
 
-// Road network nodes and edges shared by terrain grading, 3D glowing route ribbon, and 2D maps.
 export const ROUTE_NODES = Object.freeze([
   { id: 'n-spire', x: -295, z: 165, landmarkIndex: 0 },
   { id: 'n-w1', x: -228, z: 130 },
@@ -157,24 +171,12 @@ export const ROUTE_NODES = Object.freeze([
 ]);
 
 export const ROUTE_EDGES = Object.freeze([
-  ['n-spire', 'n-w1'],
-  ['n-w1', 'n-v-west'],
-  ['n-v-west', 'n-viaduct'],
-  ['n-viaduct', 'n-v-east'],
-  ['n-v-east', 'n-mid-n'],
-  ['n-mid-n', 'n-obs-pad'],
-  ['n-obs-pad', 'n-observatory'],
-  ['n-v-east', 'n-mid-s'],
-  ['n-mid-s', 'n-cistern-in'],
-  ['n-cistern-in', 'n-cistern'],
-  ['n-obs-pad', 'n-mid-s'],
-  ['n-cistern', 'n-east-s'],
-  ['n-east-s', 'n-east-mid'],
-  ['n-east-mid', 'n-light-pad'],
-  ['n-obs-pad', 'n-east-n'],
-  ['n-east-n', 'n-cape-n'],
-  ['n-cape-n', 'n-light-pad'],
-  ['n-light-pad', 'n-lighthouse'],
+  ['n-spire', 'n-w1'], ['n-w1', 'n-v-west'], ['n-v-west', 'n-viaduct'], ['n-viaduct', 'n-v-east'],
+  ['n-v-east', 'n-mid-n'], ['n-mid-n', 'n-obs-pad'], ['n-obs-pad', 'n-observatory'],
+  ['n-v-east', 'n-mid-s'], ['n-mid-s', 'n-cistern-in'], ['n-cistern-in', 'n-cistern'],
+  ['n-obs-pad', 'n-mid-s'], ['n-cistern', 'n-east-s'], ['n-east-s', 'n-east-mid'],
+  ['n-east-mid', 'n-light-pad'], ['n-obs-pad', 'n-east-n'], ['n-east-n', 'n-cape-n'],
+  ['n-cape-n', 'n-light-pad'], ['n-light-pad', 'n-lighthouse'],
 ]);
 
 export const MAIN_EXPEDITION_ORDER = Object.freeze([0, 1, 2, 3, 4]);

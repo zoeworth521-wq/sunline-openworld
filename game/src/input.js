@@ -1,7 +1,7 @@
 // Keyboard & mouse input controller for driving, climbing, camera horizon orbit, and interactive map rerouting.
 
 import { clamp } from './random.js';
-import { pushToast, toggleVehicleMode, triggerInteraction } from './world-state.js';
+import { pushToast, toggleGliderMode, toggleVehicleMode, triggerInteraction } from './world-state.js';
 
 export function createInputController(canvas, getWorld, hud, audio, onRestart) {
   const input = {
@@ -44,6 +44,8 @@ export function createInputController(canvas, getWorld, hud, audio, onRestart) {
 
     if (e.code === 'KeyE') {
       toggleVehicleMode(world);
+    } else if (e.code === 'KeyG') {
+      toggleGliderMode(world);
     } else if (e.code === 'KeyF') {
       triggerInteraction(world);
     } else if (e.code === 'KeyM' && world.phase === 'playing') {
