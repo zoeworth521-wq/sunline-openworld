@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/zoeworth521-wq/sunline-openworld/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/zoeworth521-wq/sunline-openworld/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**SUNLINE (v2)** is an original offline 3D WebGL2 open-world polar expedition game with real-time 2048×2048 PCF cast shadows, Fresnel reflective water, GPU-instanced pine/birch forests, 4 lantern-lit frontier outposts, soaring wildlife, and tri-mode traversal. A razor-sharp golden-sunlight / cobalt-polar-night terminator sweeps across five distinct biomes; pilot a brass tracked snow crawler with warm dual searchlights, dismount on foot to climb elevated monument platforms, deploy a Solar Thermal Glider to ride geothermal updrafts, chart routes across the living biome atlas, and ignite five monumental Solar Beacons before polar night consumes the coast.
+**SUNLINE (v3)** is an original offline 3D WebGL2 open-world polar expedition game featuring real-time 2048×2048 PCF shadows, procedural PBR surface textures (ashlar masonry, timber clapboard, sculpted sastrugi snow normals, brushed brass, ACES filmic lighting), depth-aware shoreline-foam Fresnel reflective water, 3 patrolling Solar Scout Airships, Cape Haven Harbor & moored Ice-Schooners, an autonomous supply convoy, GPU-instanced pine/birch forests, 4 hearth-lit frontier outposts, and tri-mode traversal (Brass Crawler / On-Foot Climber / Solar Thermal Glider). A razor-sharp golden-sunlight / cobalt-polar-night terminator sweeps across five named biomes; switch between Direct Ridge Sprint and Thermal Oasis Detour route strategies on the relief-shaded Living Biome Atlas and ignite all five Solar Beacons before polar night consumes the coast.
 
 ## Controls
 
@@ -14,6 +14,7 @@
 - `G`: Deploy or fold the **Solar Thermal Glider** (ride geothermal updrafts & sunlit thermals)
 - `F`: Ignite Solar Beacon / Synchronize Signal Cairn / Refuel at Outpost Campfires
 - `M`: Toggle full **Living Biome Atlas** (click landmarks or terrain to reroute)
+- `Tab`: Switch route strategy (**Direct Ridge Sprint** vs **Thermal Oasis Detour**)
 - `Mouse Drag` / `Wheel`: Orbit horizon camera and adjust zoom · `H` Lights · `R` Restart
 
 ## Run it

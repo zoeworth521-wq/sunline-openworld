@@ -14,6 +14,7 @@ import {
   setTargetLandmark,
   stepWorld,
   toggleGliderMode,
+  toggleRouteMode,
   toggleVehicleMode,
   triggerInteraction,
 } from '../game/src/world-state.js';
@@ -42,7 +43,11 @@ function testTriModeTraversalAndTerminator() {
   const world = createWorldState(1);
   world.phase = 'playing';
   assert.equal(world.outposts.length, 4, 'Expected 4 frontier outposts');
+  assert.equal(world.wildlife.airships.length, 3, 'Expected 3 patrolling Solar Airships');
+  assert.ok(world.wildlife.convoy && Number.isFinite(world.wildlife.convoy.y), 'Expected autonomous Supply Convoy');
   assert.ok(world.wildlife.birds.length >= 20 && world.wildlife.caribou.length >= 12, 'Expected living wildlife');
+  assert.equal(toggleRouteMode(world), 'thermal', 'Expected thermal detour route mode');
+  assert.equal(toggleRouteMode(world), 'fast', 'Expected fast direct route mode');
 
   const startSun = world.sunlinePos;
   for (let i = 0; i < 30; i++) stepWorld(world, NO_INPUT, 1 / 30);
@@ -118,4 +123,4 @@ testTerrainBiomesAndRoutes();
 testTriModeTraversalAndTerminator();
 testFullFiveBeaconCompletion();
 const b = checkGameSourceBudget();
-console.log(`PASS verify-world.mjs (v2): 5 biomes, 4 outposts, wildlife, crawler/foot/glider, 5 beacons OK (${b.fileCount} files, ${(b.totalBytes / 1024).toFixed(1)} KiB / 160 KiB)`);
+console.log(`PASS verify-world.mjs (v3): 5 biomes, 4 outposts, 3 airships, convoy, route modes, crawler/foot/glider, 5 beacons OK (${b.fileCount} files, ${(b.totalBytes / 1024).toFixed(1)} KiB / 160 KiB)`);

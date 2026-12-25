@@ -1,5 +1,6 @@
-// Procedural 3D meshes & GPU-instanced ecosystems for SUNLINE v2:
-// Multi-biome terrain, reflective water, 5 detailed monuments, A-frame outpost cabins, 600+ trees, crawler, explorer, glider & wildlife.
+// Procedural 3D meshes & GPU-instanced ecosystems for SUNLINE v3:
+// Multi-biome terrain, depth-mapped shoreline-foam water, 5 monuments + Observatory Armillary + Cape Haven Harbor,
+// log A-frame cabins, Solar Scout Airships, Polar Ice-Schooners, 600+ trees, crawler, explorer, glider & wildlife.
 
 import { GEOTHERMAL_VENTS, LANDMARK_SPECS, OUTPOST_SPECS, RIVER_LEVEL, ROUTE_EDGES, ROUTE_NODES, SEA_LEVEL, SIGNAL_CAIRNS, WORLD_RADIUS } from './config.js';
 import { clamp, lerp, mulberry32 } from './random.js';
@@ -60,10 +61,10 @@ export class MeshBuilder {
   f32() { return new Float32Array(this.d); }
 }
 
-const C_SNOW = [0.89, 0.92, 0.97], C_ICE = [0.74, 0.87, 0.98], C_MEAD = [0.56, 0.57, 0.29], C_OASIS = [0.28, 0.58, 0.36];
-const C_CLIFF = [0.27, 0.30, 0.38], C_ROAD = [0.56, 0.49, 0.41], C_BED = [0.12, 0.24, 0.38];
-const C_BRASS = [0.86, 0.63, 0.26], C_BHI = [0.98, 0.78, 0.38], C_IRON = [0.19, 0.23, 0.30], C_STONE = [0.46, 0.49, 0.56];
-const C_IVORY = [0.86, 0.84, 0.78], C_CRIM = [0.85, 0.25, 0.15], C_TIMB = [0.38, 0.25, 0.16], C_GOLD = [1.0, 0.82, 0.36], C_CYAN = [0.34, 0.92, 1.0];
+const C_SNOW = [0.89, 0.92, 0.97], C_ICE = [0.74, 0.87, 0.98], C_MEAD = [0.54, 0.56, 0.27], C_OASIS = [0.25, 0.58, 0.36];
+const C_CLIFF = [0.26, 0.29, 0.37], C_ROAD = [0.54, 0.46, 0.38], C_BED = [0.10, 0.23, 0.36];
+const C_BRASS = [0.86, 0.63, 0.26], C_BHI = [0.98, 0.78, 0.38], C_IRON = [0.19, 0.23, 0.30], C_STONE = [0.47, 0.50, 0.57];
+const C_IVORY = [0.88, 0.85, 0.78], C_CRIM = [0.86, 0.24, 0.14], C_TIMB = [0.42, 0.26, 0.15], C_GOLD = [1.0, 0.82, 0.36], C_CYAN = [0.34, 0.92, 1.0];
 
 export function buildTerrainMesh() {
   const N = 160, step = (WORLD_RADIUS * 2) / N, hG = new Float32Array((N + 1) * (N + 1));
@@ -75,14 +76,14 @@ export function buildTerrainMesh() {
     let nx = gH(ix - 1, iz) - gH(ix + 1, iz), ny = 2 * step, nz = gH(ix, iz - 1) - gH(ix, iz + 1);
     const iv = 1 / Math.hypot(nx, ny, nz); nx *= iv; ny *= iv; nz *= iv;
     const b = classifyBiome(x, z, y, 1 - ny);
-    let col = C_SNOW, em = 0, sp = 0.26, sk = 0.85, ao = clamp(0.74 + (y / 62) * 0.28, 0.7, 1);
-    if (b === 'sea' || b === 'river') { col = C_BED; sp = 0.2; sk = 0; ao = 0.78; }
-    else if (b === 'thermal-pool') { col = [0.16, 0.72, 0.68]; em = 0.25; sp = 0.5; sk = 0; }
-    else if (b === 'alpine-meadow') { const t = clamp((y - 12) / 19, 0, 1); col = [lerp(C_MEAD[0], 0.78, t * 0.55), lerp(C_MEAD[1], 0.65, t * 0.45), lerp(C_MEAD[2], 0.38, t * 0.4)]; sp = 0.14; sk = 0.15; }
-    else if (b === 'oasis-meadow') { col = C_OASIS; sp = 0.18; sk = 0.1; }
-    else if (b === 'road') { const rm = roadProximity(x, z) * 0.82; col = [lerp(C_SNOW[0], C_ROAD[0], rm), lerp(C_SNOW[1], C_ROAD[1], rm), lerp(C_SNOW[2], C_ROAD[2], rm)]; sp = 0.28; sk = 0.2; }
-    else if (b === 'cliff') { col = C_CLIFF; sp = 0.18; sk = 0.08; ao = 0.8; }
-    else if (b === 'glacier') { col = C_ICE; sp = 0.48; sk = 1.0; }
+    let col = C_SNOW, em = 0, sp = 0.22, sk = 0.85, ao = clamp(0.74 + (y / 62) * 0.28, 0.7, 1);
+    if (b === 'sea' || b === 'river') { col = C_BED; sp = 0.18; sk = 0; ao = 0.78; }
+    else if (b === 'thermal-pool') { col = [0.16, 0.72, 0.68]; em = 0.25; sp = 0.30; sk = 0; }
+    else if (b === 'alpine-meadow') { const t = clamp((y - 12) / 19, 0, 1); col = [lerp(C_MEAD[0], 0.78, t * 0.55), lerp(C_MEAD[1], 0.64, t * 0.45), lerp(C_MEAD[2], 0.36, t * 0.4)]; sp = 0.14; sk = 0.15; }
+    else if (b === 'oasis-meadow') { col = C_OASIS; sp = 0.16; sk = 0.1; }
+    else if (b === 'road') { const rm = roadProximity(x, z) * 0.82; col = [lerp(C_SNOW[0], C_ROAD[0], rm), lerp(C_SNOW[1], C_ROAD[1], rm), lerp(C_SNOW[2], C_ROAD[2], rm)]; sp = 0.20; sk = 0.2; }
+    else if (b === 'cliff') { col = C_CLIFF; sp = 0.16; sk = 0.08; ao = 0.8; }
+    else if (b === 'glacier') { col = C_ICE; sp = 0.30; sk = 1.0; }
     return [x, y, z, nx, ny, nz, col[0], col[1], col[2], em, sp, sk, ao];
   };
   for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
@@ -92,18 +93,21 @@ export function buildTerrainMesh() {
   return mb.f32();
 }
 
+// Emits 5 floats per vertex (x, y, z, kind, waterDepth) for crisp animated shoreline foam!
 export function buildWaterMesh() {
   const out = [];
+  const pushV = (x, y, z, k) => out.push(x, y, z, k, Math.max(0, y - rawGroundHeight(x, z)));
   const grid = (x0, x1, z0, z1, nx, nz, y, k, fn) => {
     const dx = (x1 - x0) / nx, dz = (z1 - z0) / nz;
     for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
       const ax = x0 + ix * dx, az = z0 + iz * dz;
       if (fn && !fn(ax + dx * 0.5, az + dz * 0.5)) continue;
-      out.push(ax, y, az, k, ax, y, az + dz, k, ax + dx, y, az + dz, k, ax, y, az, k, ax + dx, y, az + dz, k, ax + dx, y, az, k);
+      pushV(ax, y, az, k); pushV(ax, y, az + dz, k); pushV(ax + dx, y, az + dz, k);
+      pushV(ax, y, az, k); pushV(ax + dx, y, az + dz, k); pushV(ax + dx, y, az, k);
     }
   };
-  grid(310, 500, -500, 500, 20, 64, SEA_LEVEL, 0, (x, z) => rawGroundHeight(x, z) < SEA_LEVEL + 2.5);
-  grid(-210, 90, -140, 260, 42, 48, RIVER_LEVEL, 1, (x, z) => gorgeRiverDistance(x, z).dist < 30 && rawGroundHeight(x, z) < RIVER_LEVEL + 1.5);
+  grid(310, 500, -500, 500, 26, 76, SEA_LEVEL, 0, (x, z) => rawGroundHeight(x, z) < SEA_LEVEL + 2.6);
+  grid(-210, 90, -140, 260, 44, 50, RIVER_LEVEL, 1, (x, z) => gorgeRiverDistance(x, z).dist < 30 && rawGroundHeight(x, z) < RIVER_LEVEL + 1.6);
   grid(84, 146, 109, 171, 14, 14, 10.6, 2, (x, z) => Math.hypot(x - 115, z - 140) < 30);
   return new Float32Array(out);
 }
@@ -113,7 +117,7 @@ export function buildLandmarksAndPropsMesh() {
   // 01 Solar Spire
   {
     const lm = LANDMARK_SPECS[0], x = lm.x, z = lm.z, y = rawGroundHeight(x, z);
-    mb.cyl(x, y - 3, z, 22, 19, y + 1.4, 8, C_STONE, [0, 0.25, 0.1, 0.94]);
+    mb.cyl(x, y - 3, z, 22, 19, y + 1.4, 8, C_STONE, [0, 0.38, 0.08, 0.94]);
     mb.cyl(x, y + 1.4, z, 15, 13.5, y + 3, 8, C_IRON, [0, 0.42, 0.05, 0.96]);
     mb.cyl(x, y + 2.75, z, 14.2, 14.2, y + 3.15, 8, C_BRASS, [0.08, 0.75, 0, 1]);
     for (let i = 0; i < 4; i++) {
@@ -125,12 +129,12 @@ export function buildLandmarksAndPropsMesh() {
     mb.ring(x, y + 35, z, 8.2, 0.65, 18, C_GOLD, [0.55, 0.9, 0, 1], -0.5, 1.1);
     mb.cyl(x, y + 3, z, 2.4, 1.7, y + 5.8, 8, C_BRASS, [0.08, 0.75, 0, 1]);
   }
-  // 02 Fractured Viaduct
+  // 02 Fractured Viaduct with overhead expedition signal pennants
   {
     const lm = LANDMARK_SPECS[1], dx = VIADUCT_SPAN.bx - VIADUCT_SPAN.ax, dz = VIADUCT_SPAN.bz - VIADUCT_SPAN.az;
     const len = Math.hypot(dx, dz), yaw = Math.atan2(dz, dx), dy = VIADUCT_SPAN.deckY, rx = -dz / len, rz = dx / len;
     const mx = (VIADUCT_SPAN.ax + VIADUCT_SPAN.bx) * 0.5, mz = (VIADUCT_SPAN.az + VIADUCT_SPAN.bz) * 0.5;
-    mb.box(mx, dy - 1.1, mz, len + 12, 2.2, 16, C_STONE, [0, 0.28, 0.1, 0.95], yaw);
+    mb.box(mx, dy - 1.1, mz, len + 12, 2.2, 16, C_STONE, [0, 0.38, 0.08, 0.95], yaw);
     mb.box(mx, dy - 0.04, mz, len + 10, 0.18, 12.2, [0.31, 0.34, 0.40], [0, 0.32, 0.12, 0.98], yaw);
     for (const s of [-1, 1]) {
       mb.box(mx + rx * s * 7.5, dy + 0.65, mz + rz * s * 7.5, len + 6, 1.35, 0.95, C_IRON, [0, 0.42, 0, 0.96], yaw);
@@ -138,7 +142,7 @@ export function buildLandmarksAndPropsMesh() {
     }
     for (let i = 0; i < 6; i++) {
       const px = lerp(VIADUCT_SPAN.ax, VIADUCT_SPAN.bx, (i + 0.5) / 6), pz = lerp(VIADUCT_SPAN.az, VIADUCT_SPAN.bz, (i + 0.5) / 6);
-      mb.box(px, dy * 0.5 - 1.5, pz, 5.4, dy + 4, 17.6, C_STONE, [0, 0.24, 0.08, 0.88], yaw);
+      mb.box(px, dy * 0.5 - 1.5, pz, 5.4, dy + 4, 17.6, C_STONE, [0, 0.38, 0.06, 0.88], yaw);
       mb.box(px, dy * 0.5 - 1, pz, 6.2, 2.2, 18.6, C_IRON, [0, 0.4, 0, 0.92], yaw);
       if (i === 1 || i === 2 || i === 4) {
         const th = i === 2 ? 22 : 14;
@@ -148,12 +152,22 @@ export function buildLandmarksAndPropsMesh() {
           mb.box(tx, dy + th + 0.8, tz, 2.5, 1.6, 2.5, C_BHI, [0.22, 0.82, 0, 1], yaw);
           mb.box(tx, dy + th + 2.2, tz, 1.3, 1.4, 1.3, C_GOLD, [0.95, 0.9, 0, 1], yaw);
         }
-        if (i === 2) { mb.box(px, dy + 19.5, pz, 2.4, 1.8, 18.5, C_BRASS, [0.15, 0.72, 0, 1], yaw); mb.box(px, dy + 21.8, pz, 1.4, 1.4, 18.5, C_IRON, [0, 0.5, 0, 0.95], yaw); }
+        if (i === 2) {
+          mb.box(px, dy + 19.5, pz, 2.4, 1.8, 18.5, C_BRASS, [0.15, 0.72, 0, 1], yaw);
+          mb.box(px, dy + 21.8, pz, 1.4, 1.4, 18.5, C_IRON, [0, 0.5, 0, 0.95], yaw);
+        }
+        // Festive fluttering expedition pennants hung across viaduct arches!
+        const ropeY = dy + (i === 2 ? 17.6 : 12.2);
+        for (let f = -3; f <= 3; f++) {
+          const u = f / 3.5, sag = (1 - u * u) * 1.9, fx = px + rx * u * 7.2, fz = pz + rz * u * 7.2, fy = ropeY - sag;
+          const col = Math.abs(f) % 2 === 0 ? C_CRIM : C_GOLD;
+          mb.tri([fx - rx * 0.75, fy, fz - rz * 0.75], [fx + rx * 0.75, fy, fz + rz * 0.75], [fx + (dx / len) * 0.55, fy - 1.85, fz + (dz / len) * 0.55], col, [0.18, 0.35, 0, 1]);
+        }
       }
       if (i < 5) {
         const nx = lerp(VIADUCT_SPAN.ax, VIADUCT_SPAN.bx, (i + 1.5) / 6), nz = lerp(VIADUCT_SPAN.az, VIADUCT_SPAN.bz, (i + 1.5) / 6);
-        mb.box(lerp(px, (px + nx) * 0.5, 0.5), dy - 6.8, lerp(pz, (pz + nz) * 0.5, 0.5), 11, 2.6, 14.2, C_STONE, [0, 0.25, 0.05, 0.84], yaw, 0.52);
-        mb.box(lerp((px + nx) * 0.5, nx, 0.5), dy - 6.8, lerp((pz + nz) * 0.5, nz, 0.5), 11, 2.6, 14.2, C_STONE, [0, 0.25, 0.05, 0.84], yaw, -0.52);
+        mb.box(lerp(px, (px + nx) * 0.5, 0.5), dy - 6.8, lerp(pz, (pz + nz) * 0.5, 0.5), 11, 2.6, 14.2, C_STONE, [0, 0.38, 0.05, 0.84], yaw, 0.52);
+        mb.box(lerp((px + nx) * 0.5, nx, 0.5), dy - 6.8, lerp((pz + nz) * 0.5, nz, 0.5), 11, 2.6, 14.2, C_STONE, [0, 0.38, 0.05, 0.84], yaw, -0.52);
       }
     }
     mb.box(lm.x + rx * 14, dy - 2.6, lm.z + rz * 14, 26, 2.4, 7.5, C_IRON, [0, 0.4, 0, 0.9], yaw + 0.14, -0.18);
@@ -164,20 +178,20 @@ export function buildLandmarksAndPropsMesh() {
   // 03 Frozen Observatory
   {
     const lm = LANDMARK_SPECS[2], dX = lm.x + 7, dZ = lm.z - 8, y = 42.6;
-    mb.cyl(dX, y - 12, dZ, 28, 25, y + 0.6, 8, C_STONE, [0, 0.3, 0.25, 0.92]);
-    mb.cyl(dX, y + 0.6, dZ, 21.5, 20.5, y + 10.8, 12, [0.34, 0.41, 0.52], [0, 0.38, 0.2, 0.96]);
+    mb.cyl(dX, y - 12, dZ, 28, 25, y + 0.6, 8, C_STONE, [0, 0.34, 0.12, 0.92]);
+    mb.cyl(dX, y + 0.6, dZ, 21.5, 20.5, y + 10.8, 12, [0.36, 0.43, 0.54], [0, 0.38, 0.12, 0.96]);
     mb.cyl(dX, y + 9.4, dZ, 22, 22, y + 11.4, 16, C_BRASS, [0.14, 0.84, 0, 1]);
-    mb.dome(dX, y + 11.2, dZ, 19.8, 7, 16, [0.44, 0.57, 0.72], [0.04, 0.68, 0.4, 0.98], 4);
+    mb.dome(dX, y + 11.2, dZ, 19.8, 7, 16, [0.46, 0.58, 0.74], [0.04, 0.58, 0.22, 0.98], 4);
     mb.ring(dX, y + 11.2, dZ, 20.1, 0.65, 24, C_BHI, [0.14, 0.84, 0, 1], 0, 0.6);
     mb.ring(dX, y + 11.2, dZ, 20.1, 0.65, 24, C_BHI, [0.14, 0.84, 0, 1], 0, -0.95);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 6.2831853, ba = a + 0.3927;
-      mb.box(dX + Math.cos(a) * 21, y + 5.2, dZ + Math.sin(a) * 21, 0.8, 4, 2.5, C_GOLD, [0.85, 0.5, 0, 1], -a);
-      mb.box(dX + Math.cos(ba) * 22.6, y + 4.8, dZ + Math.sin(ba) * 22.6, 3.2, 9.6, 2.2, C_STONE, [0, 0.35, 0.1, 0.92], -ba);
+      mb.box(dX + Math.cos(a) * 21, y + 5.2, dZ + Math.sin(a) * 21, 0.8, 4.2, 2.6, C_GOLD, [0.95, 0.5, 0, 1], -a);
+      mb.box(dX + Math.cos(ba) * 22.6, y + 4.8, dZ + Math.sin(ba) * 22.6, 3.2, 9.6, 2.2, C_STONE, [0, 0.36, 0.08, 0.92], -ba);
     }
     const tY = -0.68, tP = 0.52, tCx = dX + 7.5, tCy = y + 23, tCz = dZ + 8.5, tpX = 11.2 * Math.cos(tP), tpY = 11.2 * Math.sin(tP);
     mb.box(tCx, tCy, tCz, 22, 3.2, 3.2, C_BHI, [0.1, 0.88, 0, 1], tY, tP);
-    mb.box(tCx + tpX * Math.cos(tY), tCy + tpY, tCz + tpX * Math.sin(tY), 1.8, 3.8, 3.8, C_CYAN, [0.8, 0.9, 0, 1], tY, tP);
+    mb.box(tCx + tpX * Math.cos(tY), tCy + tpY, tCz + tpX * Math.sin(tY), 1.8, 3.8, 3.8, C_CYAN, [0.85, 0.9, 0, 1], tY, tP);
     const rDx = OBSERVATORY_RAMP.bx - OBSERVATORY_RAMP.ax, rDz = OBSERVATORY_RAMP.bz - OBSERVATORY_RAMP.az, rYaw = Math.atan2(rDz, rDx), rLen = Math.hypot(rDx, rDz), rrX = -rDz / rLen, rrZ = rDx / rLen;
     for (let i = 0; i <= 16; i++) {
       const t = i / 16, sx = lerp(OBSERVATORY_RAMP.ax, OBSERVATORY_RAMP.bx, t), sz = lerp(OBSERVATORY_RAMP.az, OBSERVATORY_RAMP.bz, t), sy = surfaceHeight(sx, sz);
@@ -188,7 +202,7 @@ export function buildLandmarksAndPropsMesh() {
       }
     }
     const bx = lm.x + lm.beaconOffset.x, bz = lm.z + lm.beaconOffset.z, by = surfaceHeight(bx, bz);
-    mb.cyl(bx, by - 2, bz, 8.6, 8.2, by + 0.5, 8, C_STONE, [0, 0.35, 0.2, 0.96]);
+    mb.cyl(bx, by - 2, bz, 8.6, 8.2, by + 0.5, 8, C_STONE, [0, 0.35, 0.12, 0.96]);
     mb.cyl(bx, by + 0.5, bz, 8.4, 8.4, by + 0.85, 8, C_BRASS, [0.15, 0.8, 0, 1]);
     mb.cyl(bx, by + 0.85, bz, 2.6, 2, by + 3.8, 8, C_IRON, [0, 0.52, 0, 1]);
     mb.cyl(bx, by + 3.8, bz, 2.9, 2.3, by + 4.4, 12, C_BHI, [0.22, 0.88, 0, 1]);
@@ -209,13 +223,13 @@ export function buildLandmarksAndPropsMesh() {
     }
     mb.cyl(x, y + 3.5, z, 3, 2, y + 7.2, 8, C_BHI, [0.18, 0.85, 0, 1]);
   }
-  // 05 Coastal Radio Lighthouse
+  // 05 Coastal Radio Lighthouse + Cape Haven Wooden Harbor Pier
   {
     const lm = LANDMARK_SPECS[4], tX = lm.x + 8, tZ = lm.z - 2, y = 35.5;
-    mb.cyl(tX, y - 16, tZ, 23, 19.5, y + 2.2, 8, C_STONE, [0, 0.28, 0.12, 0.92]);
+    mb.cyl(tX, y - 16, tZ, 23, 19.5, y + 2.2, 8, C_STONE, [0, 0.34, 0.08, 0.92]);
     mb.cyl(tX, y + 2.2, tZ, 20, 20, y + 3, 8, C_BRASS, [0.14, 0.78, 0, 1]);
     for (const [y0, y1, r0, r1, col] of [[3, 15, 10.5, 9.1, C_IVORY], [15, 27, 9.1, 7.9, C_CRIM], [27, 39, 7.9, 6.8, C_IVORY], [39, 50, 6.8, 5.9, C_CRIM], [50, 55, 5.9, 6.4, C_IRON]]) {
-      mb.cyl(tX, y + y0, tZ, r0, r1, y + y1, 10, col, [0.04, 0.42, 0.08, 0.98]);
+      mb.cyl(tX, y + y0, tZ, r0, r1, y + y1, 10, col, [0.04, 0.44, 0.06, 0.98]);
     }
     for (const wy of [12, 24, 36, 46]) mb.box(tX - 8.2, y + wy, tZ + 3.5, 1.2, 2.4, 1.4, C_GOLD, [0.95, 0.8, 0, 1], -0.4);
     mb.cyl(tX, y + 54.5, tZ, 8.8, 9, y + 56, 12, C_BHI, [0.16, 0.84, 0, 1]);
@@ -233,6 +247,15 @@ export function buildLandmarksAndPropsMesh() {
     const bx = lm.x + lm.beaconOffset.x, bz = lm.z + lm.beaconOffset.z;
     mb.cyl(bx, y + 1.8, bz, 3.6, 3, y + 3.4, 8, C_BRASS, [0.12, 0.8, 0, 1]);
     mb.cyl(bx, y + 3.4, bz, 1.6, 1.2, y + 5.6, 8, C_IRON, [0, 0.55, 0, 1]);
+    // Cape Haven Timber Harbor Pier extending into the reflective Polar Sea!
+    mb.box(352, SEA_LEVEL + 1.8, -58, 34, 0.75, 6.2, C_TIMB, [0, 0.28, 0, 0.95]);
+    for (let p = 0; p < 5; p++) {
+      const px = 338 + p * 7;
+      for (const s of [-2.6, 2.6]) {
+        mb.cyl(px, SEA_LEVEL - 2.5, -58 + s, 0.42, 0.36, SEA_LEVEL + 3.2, 6, C_TIMB, [0, 0.24, 0, 0.92]);
+        if (p === 4) mb.cyl(px, SEA_LEVEL + 3.2, -58 + s, 0.45, 0.5, SEA_LEVEL + 4.3, 6, C_GOLD, [1.2, 0.9, 0, 1]);
+      }
+    }
   }
   for (const v of GEOTHERMAL_VENTS) {
     const vy = rawGroundHeight(v.x, v.z);
@@ -253,47 +276,91 @@ export function buildLandmarksAndPropsMesh() {
   return mb.f32();
 }
 
+// Rotating golden Celestial Armillary crowning the Frozen Observatory dome
+export function buildArmillaryMesh() {
+  const mb = new MeshBuilder();
+  mb.ring(0, 0, 0, 9.2, 0.45, 24, C_BHI, [0.35, 0.9, 0, 1], 0.55, 0.2);
+  mb.ring(0, 0, 0, 6.8, 0.38, 22, C_GOLD, [0.85, 0.95, 0, 1], -0.72, 1.1);
+  mb.cyl(0, -1.6, 0, 1.4, 1.4, 1.6, 8, C_CYAN, [1.1, 0.95, 0, 1]);
+  return mb.f32();
+}
+
+// Striped Crimson & Cream Solar Expedition Airship / Dirigible
+export function buildAirshipMesh() {
+  const mb = new MeshBuilder();
+  // Faceted Zeppelin-Balloon envelope with alternating warm crimson & ivory ribs
+  for (const [y0, y1, r0, r1, col] of [[2.8, 5.2, 2.8, 5.8, C_CRIM], [5.2, 8.6, 5.8, 6.9, C_IVORY], [8.6, 12.0, 6.9, 5.6, C_CRIM], [12.0, 14.5, 5.6, 2.2, C_IVORY], [14.5, 15.6, 2.2, 0.2, C_BHI]]) {
+    mb.cyl(0, y0, 0, r0, r1, y1, 12, col, [0.10, 0.32, 0, 0.98]);
+  }
+  // Glowing golden equatorial solar belt & burner hearth
+  mb.ring(0, 8.6, 0, 7.05, 0.35, 20, C_BHI, [0.45, 0.88, 0, 1], 1.5708, 0);
+  mb.cyl(0, 1.4, 0, 1.3, 1.8, 3.0, 8, C_GOLD, [1.35, 0.9, 0, 1]);
+  // Suspended timber & brass expedition gondola
+  mb.box(0, -1.5, 0, 4.6, 1.7, 2.2, C_TIMB, [0, 0.28, 0, 0.96]);
+  mb.box(0, -1.35, 1.15, 2.8, 0.85, 0.12, C_GOLD, [1.15, 0.8, 0, 1]);
+  mb.box(0, -1.35, -1.15, 2.8, 0.85, 0.12, C_GOLD, [1.15, 0.8, 0, 1]);
+  for (const [cx, cz] of [[-1.6, -0.8], [1.6, -0.8], [-1.6, 0.8], [1.6, 0.8]]) mb.cyl(cx, -0.6, cz, 0.09, 0.09, 3.4, 4, C_BRASS, [0.1, 0.75, 0, 1]);
+  mb.box(-3.6, 7.5, 0, 3.8, 3.2, 0.22, C_CRIM, [0.1, 0.35, 0, 1]);
+  return mb.f32();
+}
+
+// Polar Expedition Ice-Schooner Sailboat moored off Cape Haven Harbor
+export function buildSchoonerMesh() {
+  const mb = new MeshBuilder();
+  mb.box(0, 0.8, 0, 11.5, 1.9, 3.6, C_TIMB, [0, 0.28, 0, 0.95]);
+  mb.box(6.4, 1.2, 0, 3.2, 1.5, 2.2, C_TIMB, [0, 0.28, 0, 0.95]);
+  mb.box(-2.4, 2.3, 0, 4.2, 1.4, 2.7, C_IVORY, [0, 0.35, 0, 0.98]);
+  mb.box(-2.4, 2.4, 1.38, 2.6, 0.72, 0.12, C_GOLD, [1.15, 0.8, 0, 1]);
+  mb.box(-2.4, 2.4, -1.38, 2.6, 0.72, 0.12, C_GOLD, [1.15, 0.8, 0, 1]);
+  mb.cyl(1.4, 1.6, 0, 0.24, 0.14, 15.2, 6, C_TIMB, [0, 0.26, 0, 0.96]);
+  // Unfurled cream mainsail & amber jib sail
+  mb.quad([1.2, 3.4, 0.2], [-4.4, 3.6, 1.4], [-3.2, 12.2, 0.9], [1.2, 14.0, 0.15], C_IVORY, [0.14, 0.25, 0, 1]);
+  mb.tri([1.6, 13.8, 0], [8.2, 2.8, 0.2], [1.6, 3.4, 0.8], [0.98, 0.76, 0.36], [0.18, 0.28, 0, 1]);
+  mb.tri([1.4, 15.2, 0], [1.4, 14.2, 0], [-1.6, 14.7, 0.3], C_CRIM, [0.25, 0.4, 0, 1]);
+  return mb.f32();
+}
+
 export function buildPineTreeMesh() {
   const mb = new MeshBuilder();
   mb.cyl(0, -0.4, 0, 0.48, 0.28, 3.2, 5, C_TIMB, [0, 0.15, 0, 0.88]);
-  mb.cyl(0, 2.4, 0, 3.1, 0.4, 7.2, 6, [0.14, 0.32, 0.24], [0, 0.18, 0.15, 0.92]);
-  mb.cyl(0, 5.2, 0, 2.4, 0.3, 9.8, 6, [0.16, 0.38, 0.29], [0, 0.20, 0.25, 0.96]);
-  mb.cyl(0, 8.0, 0, 1.55, 0.08, 12.2, 6, [0.58, 0.72, 0.78], [0, 0.26, 0.55, 1.0]);
+  mb.cyl(0, 2.4, 0, 3.1, 0.4, 7.2, 6, [0.13, 0.32, 0.23], [0, 0.18, 0.12, 0.92]);
+  mb.cyl(0, 5.2, 0, 2.4, 0.3, 9.8, 6, [0.16, 0.39, 0.28], [0, 0.20, 0.22, 0.96]);
+  mb.cyl(0, 8.0, 0, 1.55, 0.08, 12.2, 6, [0.64, 0.77, 0.84], [0, 0.26, 0.60, 1.0]);
   return mb.f32();
 }
 
 export function buildBirchTreeMesh() {
   const mb = new MeshBuilder();
   mb.cyl(0, -0.4, 0, 0.36, 0.22, 4.4, 5, [0.76, 0.74, 0.69], [0, 0.22, 0, 0.9]);
-  mb.cyl(0, 3.4, 0, 2.6, 1.6, 6.4, 6, [0.88, 0.56, 0.16], [0.04, 0.22, 0.1, 0.95]);
-  mb.cyl(0, 5.8, 0, 2.1, 0.5, 8.6, 6, [0.96, 0.72, 0.22], [0.06, 0.24, 0.15, 1.0]);
+  mb.cyl(0, 3.4, 0, 2.6, 1.6, 6.4, 6, [0.88, 0.54, 0.14], [0.04, 0.20, 0.08, 0.95]);
+  mb.cyl(0, 5.8, 0, 2.1, 0.5, 8.6, 6, [0.98, 0.74, 0.22], [0.06, 0.22, 0.12, 1.0]);
   return mb.f32();
 }
 
-// Handcrafted pitched A-frame Nordic expedition lodge with snow eaves, glowing windows & chimney!
+// Handcrafted log A-frame Nordic expedition lodge with snow eaves, porch beams, mullion windows & stone chimney
 export function buildCabinMesh() {
   const mb = new MeshBuilder();
-  mb.box(0, 0.55, 0, 7.4, 1.1, 5.8, C_STONE, [0, 0.25, 0, 0.92]);
-  mb.box(0, 2.6, 0, 6.6, 3.0, 5.0, C_TIMB, [0, 0.28, 0, 0.96]);
-  // True triangular gable ends + pitched snow-dusted slate roof slopes
-  const rY = 4.1, peakY = 7.1, hx = 3.3, hz = 2.5, ovX = 3.85, ovZ = 3.15;
-  mb.tri([-hx, rY, hz], [hx, rY, hz], [0, peakY, hz], C_TIMB, [0, 0.28, 0, 0.95]);
-  mb.tri([hx, rY, -hz], [-hx, rY, -hz], [0, peakY, -hz], C_TIMB, [0, 0.28, 0, 0.95]);
+  mb.box(0, 0.55, 0, 7.4, 1.1, 5.8, C_STONE, [0, 0.34, 0, 0.92]);
+  mb.box(0, 2.6, 0, 6.6, 3.0, 5.0, C_TIMB, [0, 0.26, 0, 0.96]);
+  const rY = 4.1, peakY = 7.1, hx = 3.3, hz = 2.5, ovX = 3.9, ovZ = 3.2;
+  mb.tri([-hx, rY, hz], [hx, rY, hz], [0, peakY, hz], C_TIMB, [0, 0.26, 0, 0.95]);
+  mb.tri([hx, rY, -hz], [-hx, rY, -hz], [0, peakY, -hz], C_TIMB, [0, 0.26, 0, 0.95]);
   const rCol = [0.22, 0.34, 0.42], sCol = [0.88, 0.92, 0.97];
-  mb.quad([-ovX, rY - 0.35, -ovZ], [-ovX, rY - 0.35, ovZ], [0, peakY + 0.18, ovZ], [0, peakY + 0.18, -ovZ], sCol, [0, 0.38, 0.65, 1]);
-  mb.quad([ovX, rY - 0.35, ovZ], [ovX, rY - 0.35, -ovZ], [0, peakY + 0.18, -ovZ], [0, peakY + 0.18, ovZ], sCol, [0, 0.38, 0.65, 1]);
-  mb.box(0, peakY + 0.22, 0, 0.45, 0.32, ovZ * 2.02, rCol, [0, 0.45, 0, 1]);
-  mb.box(1.9, 6.2, -1.3, 1.0, 3.4, 1.0, C_STONE, [0, 0.28, 0, 0.92]);
-  // Glowing warm lodge windows & arched doorway
-  mb.box(-1.6, 2.6, 2.55, 1.35, 1.25, 0.14, C_GOLD, [1.15, 0.8, 0, 1]);
-  mb.box(1.6, 2.6, 2.55, 1.35, 1.25, 0.14, C_GOLD, [1.15, 0.8, 0, 1]);
-  mb.box(0, 2.1, 2.56, 1.15, 2.1, 0.14, C_BRASS, [0.18, 0.6, 0, 1]);
-  mb.box(3.35, 2.6, 0, 0.14, 1.25, 1.8, C_GOLD, [1.05, 0.8, 0, 1]);
-  mb.box(-3.35, 2.6, 0, 0.14, 1.25, 1.8, C_GOLD, [1.05, 0.8, 0, 1]);
+  mb.quad([-ovX, rY - 0.35, -ovZ], [-ovX, rY - 0.35, ovZ], [0, peakY + 0.18, ovZ], [0, peakY + 0.18, -ovZ], sCol, [0, 0.38, 0.70, 1]);
+  mb.quad([ovX, rY - 0.35, ovZ], [ovX, rY - 0.35, -ovZ], [0, peakY + 0.18, -ovZ], [0, peakY + 0.18, ovZ], sCol, [0, 0.38, 0.70, 1]);
+  mb.box(0, peakY + 0.22, 0, 0.48, 0.34, ovZ * 2.02, rCol, [0, 0.45, 0, 1]);
+  mb.box(1.9, 6.2, -1.3, 1.05, 3.5, 1.05, C_STONE, [0, 0.34, 0, 0.92]);
+  // Glowing mullion windows, attic gable window & timber porch eaves
+  mb.box(-1.6, 2.6, 2.55, 1.4, 1.3, 0.14, C_GOLD, [1.2, 0.8, 0, 1]);
+  mb.box(1.6, 2.6, 2.55, 1.4, 1.3, 0.14, C_GOLD, [1.2, 0.8, 0, 1]);
+  mb.box(0, 5.1, 2.55, 1.0, 0.95, 0.14, C_GOLD, [1.15, 0.8, 0, 1]);
+  mb.box(0, 2.1, 2.56, 1.15, 2.1, 0.14, C_BRASS, [0.18, 0.65, 0, 1]);
+  mb.box(3.35, 2.6, 0, 0.14, 1.3, 1.85, C_GOLD, [1.1, 0.8, 0, 1]);
+  mb.box(-3.35, 2.6, 0, 0.14, 1.3, 1.85, C_GOLD, [1.1, 0.8, 0, 1]);
   return mb.f32();
 }
 
-export function buildRockMesh() { const mb = new MeshBuilder(); mb.cyl(0, -1.2, 0, 3.4, 1.2, 5.2, 6, [0.92, 0.94, 0.98], [0, 0.32, 0.25, 0.92]); return mb.f32(); }
+export function buildRockMesh() { const mb = new MeshBuilder(); mb.cyl(0, -1.2, 0, 3.4, 1.2, 5.2, 6, [0.92, 0.94, 0.98], [0, 0.22, 0.25, 0.92]); return mb.f32(); }
 export function buildLanternPostMesh() {
   const mb = new MeshBuilder();
   mb.cyl(0, -0.4, 0, 0.28, 0.18, 4.8, 6, C_IRON, [0, 0.48, 0, 0.95]);
@@ -315,7 +382,7 @@ export function buildTurbineBladesMesh() {
 
 export function buildWorldInstances() {
   const rand = mulberry32(20261225);
-  const pines = [], birches = [], cabins = [], rocks = [], lanterns = [], turbines = [];
+  const pines = [], birches = [], cabins = [], rocks = [], lanterns = [], turbines = [], chimneys = [];
   const push = (arr, x, y, z, s, yaw, r = 1, g = 1, b = 1) => arr.push(x, y, z, s, yaw, r, g, b);
   const clear = (x, z, pad = 20) => {
     if (roadProximity(x, z) > 0.2) return false;
@@ -346,8 +413,10 @@ export function buildWorldInstances() {
   for (const op of OUTPOST_SPECS) {
     for (let c = 0; c < op.cabins; c++) {
       const a = (c / op.cabins) * 6.2831853 + 0.55, d = 11.5 + (c % 2) * 3.5;
-      const cx = op.x + Math.cos(a) * d, cz = op.z + Math.sin(a) * d;
-      push(cabins, cx, rawGroundHeight(cx, cz) - 0.3, cz, 0.92 + (c % 2) * 0.16, a + 1.57, 1, 1, 1);
+      const cx = op.x + Math.cos(a) * d, cz = op.z + Math.sin(a) * d, cy = rawGroundHeight(cx, cz) - 0.3, sc = 0.92 + (c % 2) * 0.16, yaw = a + 1.57;
+      push(cabins, cx, cy, cz, sc, yaw, 1, 1, 1);
+      const chX = 1.9 * sc, chZ = -1.3 * sc;
+      chimneys.push({ x: cx + chX * Math.cos(yaw) - chZ * Math.sin(yaw), y: cy + 8.0 * sc, z: cz + chX * Math.sin(yaw) + chZ * Math.cos(yaw) });
     }
     if (op.hasTurbine) { const tx = op.x - 16, tz = op.z + 12; push(turbines, tx, rawGroundHeight(tx, tz) - 0.2, tz, 1, 0.5, 1, 1, 1); }
   }
@@ -367,7 +436,7 @@ export function buildWorldInstances() {
       if (py > RIVER_LEVEL + 1) push(lanterns, px, py - 0.1, pz, 1, yaw + (s > 0 ? 1.57 : -1.57), 1, 1, 1);
     }
   }
-  return { pines: new Float32Array(pines), birches: new Float32Array(birches), cabins: new Float32Array(cabins), rocks: new Float32Array(rocks), lanterns: new Float32Array(lanterns), turbines: new Float32Array(turbines) };
+  return { pines: new Float32Array(pines), birches: new Float32Array(birches), cabins: new Float32Array(cabins), rocks: new Float32Array(rocks), lanterns: new Float32Array(lanterns), turbines: new Float32Array(turbines), chimneys };
 }
 
 export function buildCrawlerMesh() {
@@ -427,11 +496,11 @@ export function buildExplorerMesh() {
 
 export function buildGliderMesh() {
   const mb = new MeshBuilder();
-  mb.box(0.1, 2.65, 0, 2.1, 0.16, 0.22, C_BHI, [0.2, 0.88, 0, 1]);
+  mb.box(0.1, 2.65, 0, 2.2, 0.16, 0.22, C_BHI, [0.2, 0.88, 0, 1]);
   for (const s of [-1, 1]) {
-    mb.box(-0.25, 2.75, s * 1.9, 1.85, 0.10, 3.6, [1, 0.70, 0.20], [0.58, 0.75, 0, 1], s * -0.26, 0.05);
-    mb.box(0.45, 2.80, s * 1.95, 0.22, 0.18, 3.7, C_BHI, [0.25, 0.9, 0, 1], s * -0.26, 0.05);
-    mb.box(-0.85, 2.88, s * 3.75, 0.75, 0.12, 0.85, C_CRIM, [0.35, 0.7, 0, 1], s * -0.35, 0.1);
+    mb.box(-0.25, 2.75, s * 1.95, 1.95, 0.10, 3.75, [1, 0.72, 0.20], [0.62, 0.78, 0, 1], s * -0.26, 0.05);
+    mb.box(0.45, 2.80, s * 2.0, 0.24, 0.18, 3.85, C_BHI, [0.25, 0.9, 0, 1], s * -0.26, 0.05);
+    mb.box(-0.85, 2.88, s * 3.85, 0.82, 0.12, 0.92, C_CRIM, [0.38, 0.7, 0, 1], s * -0.35, 0.1);
     mb.box(0, 2.15, s * 0.42, 0.12, 1.2, 0.12, C_IRON, [0, 0.5, 0, 1]);
   }
   return mb.f32();
@@ -455,9 +524,9 @@ export function buildBirdMesh() {
 
 export function buildCaribouMesh() {
   const mb = new MeshBuilder();
-  mb.box(0, 1.45, 0, 2.1, 0.85, 0.72, [0.58, 0.47, 0.38], [0, 0.2, 0, 0.95]);
-  mb.box(1.15, 2.05, 0, 0.68, 0.72, 0.45, [0.76, 0.72, 0.66], [0, 0.2, 0, 1]);
-  for (const [lx, lz] of [[0.7, 0.24], [0.7, -0.24], [-0.75, 0.24], [-0.75, -0.24]]) mb.box(lx, 0.55, lz, 0.2, 1.1, 0.2, [0.35, 0.3, 0.26], [0, 0.2, 0, 0.9]);
-  for (const s of [-1, 1]) mb.box(1.22, 2.65, s * 0.32, 0.14, 0.78, 0.45, [0.85, 0.76, 0.58], [0, 0.35, 0, 1], s * 0.3, 0.2);
+  mb.box(0, 1.4, 0, 1.9, 0.72, 0.62, [0.58, 0.47, 0.38], [0, 0.2, 0, 0.95]);
+  mb.box(1.05, 1.98, 0, 0.56, 0.66, 0.38, [0.76, 0.72, 0.66], [0, 0.2, 0, 1], 0, 0.22);
+  for (const [lx, lz] of [[0.65, 0.20], [0.65, -0.20], [-0.68, 0.20], [-0.68, -0.20]]) mb.box(lx, 0.54, lz, 0.16, 1.08, 0.16, [0.35, 0.3, 0.26], [0, 0.2, 0, 0.9]);
+  for (const s of [-1, 1]) mb.box(1.12, 2.55, s * 0.28, 0.12, 0.72, 0.42, [0.85, 0.76, 0.58], [0, 0.35, 0, 1], s * 0.32, 0.22);
   return mb.f32();
 }

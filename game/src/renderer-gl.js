@@ -1,12 +1,13 @@
-// WebGL2 4-Pass Renderer for SUNLINE v2: 2048x2048 PCF Shadow Map, Sky/Aurora Dome,
-// Shadow-Mapped Multi-Biome World + GPU-Instanced Scenery + Reflective Water + Soft FX.
+// WebGL2 4-Pass Renderer for SUNLINE v3: 2048x2048 PCF Shadow Map, Sunset-to-Aurora Sky Dome,
+// Procedural PBR World + Airships + Ice-Schooners + Armillary + Supply Convoy + Shoreline-Foam Water + Volumetric FX.
 
-import { SUNLINE_DIR } from './config.js';
+import { SEA_LEVEL, SUNLINE_DIR } from './config.js';
 import {
-  buildBeaconRotorMesh, buildBirchTreeMesh, buildBirdMesh, buildCabinMesh, buildCaribouMesh,
-  buildCrawlerDishMesh, buildCrawlerMesh, buildExplorerMesh, buildGliderMesh,
-  buildLandmarksAndPropsMesh, buildLanternPostMesh, buildPineTreeMesh, buildRockMesh,
-  buildTerrainMesh, buildTurbineBladesMesh, buildTurbineMesh, buildWaterMesh, buildWorldInstances,
+  buildAirshipMesh, buildArmillaryMesh, buildBeaconRotorMesh, buildBirchTreeMesh, buildBirdMesh,
+  buildCabinMesh, buildCaribouMesh, buildCrawlerDishMesh, buildCrawlerMesh, buildExplorerMesh,
+  buildGliderMesh, buildLandmarksAndPropsMesh, buildLanternPostMesh, buildPineTreeMesh,
+  buildRockMesh, buildSchoonerMesh, buildTerrainMesh, buildTurbineBladesMesh, buildTurbineMesh,
+  buildWaterMesh, buildWorldInstances,
 } from './geometry-builder.js';
 import { clamp, mulberry32 } from './random.js';
 import {
@@ -21,10 +22,8 @@ function mMul(a, b) {
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) {
     const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
-    o[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
-    o[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
-    o[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
-    o[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+    o[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3; o[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
+    o[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3; o[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
   }
   return o;
 }
@@ -72,11 +71,7 @@ function compileProg(gl, vsSrc, fsSrc) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   return p;
 }
-function locMap(gl, prog, names) {
-  const out = {};
-  for (const n of names) out[n] = gl.getUniformLocation(prog, n);
-  return out;
-}
+function locMap(gl, prog, names) { const out = {}; for (const n of names) out[n] = gl.getUniformLocation(prog, n); return out; }
 function bindAttribs(gl) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 52, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 52, 12);
@@ -101,6 +96,7 @@ function uploadInst(gl, mesh, inst) {
 }
 
 const WORLD_UNIFS = ['uViewProj', 'uLightViewProj', 'uModel', 'uNormalMat', 'uShadowMap', 'uCamPos', 'uSunlineDir', 'uSunlinePos', 'uTime', 'uAuroraSurge', 'uHeadPos', 'uHeadDir', 'uHeadOn', 'uPlayerLight', 'uBeacons[0]', 'uOutposts[0]', 'uVents[0]'];
+const SCHOONERS = [{ x: 374, z: -56, yaw: 0.42 }, { x: 382, z: 34, yaw: -0.58 }];
 
 export class SunlineRenderer {
   constructor(canvas) {
@@ -109,7 +105,6 @@ export class SunlineRenderer {
     if (!gl) throw new Error('WebGL2 context unavailable');
     this.gl = gl;
 
-    // 2048x2048 PCF Directional Shadow Map
     this.sSize = 2048;
     this.sTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.sTex);
@@ -137,27 +132,28 @@ export class SunlineRenderer {
     this.mExplorer = uploadMesh(gl, buildExplorerMesh());
     this.mGlider = uploadMesh(gl, buildGliderMesh());
     this.mRotor = uploadMesh(gl, buildBeaconRotorMesh());
+    this.mArmillary = uploadMesh(gl, buildArmillaryMesh());
+    this.mAirship = uploadMesh(gl, buildAirshipMesh());
+    this.mSchooner = uploadMesh(gl, buildSchoonerMesh());
     this.mBlades = uploadMesh(gl, buildTurbineBladesMesh());
     this.mBird = uploadMesh(gl, buildBirdMesh());
     this.mCaribou = uploadMesh(gl, buildCaribouMesh());
 
     const inst = buildWorldInstances();
     this.instGroups = [
-      uploadInst(gl, buildPineTreeMesh(), inst.pines),
-      uploadInst(gl, buildBirchTreeMesh(), inst.birches),
-      uploadInst(gl, buildCabinMesh(), inst.cabins),
-      uploadInst(gl, buildRockMesh(), inst.rocks),
-      uploadInst(gl, buildLanternPostMesh(), inst.lanterns),
-      uploadInst(gl, buildTurbineMesh(), inst.turbines),
+      uploadInst(gl, buildPineTreeMesh(), inst.pines), uploadInst(gl, buildBirchTreeMesh(), inst.birches),
+      uploadInst(gl, buildCabinMesh(), inst.cabins), uploadInst(gl, buildRockMesh(), inst.rocks),
+      uploadInst(gl, buildLanternPostMesh(), inst.lanterns), uploadInst(gl, buildTurbineMesh(), inst.turbines),
     ];
     this.turbineData = inst.turbines;
+    this.chimneys = inst.chimneys;
 
     const wf = buildWaterMesh();
     this.waterVao = gl.createVertexArray();
     gl.bindVertexArray(this.waterVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, wf, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 16, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 12);
-    gl.bindVertexArray(null); this.waterCount = wf.length / 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+    gl.bindVertexArray(null); this.waterCount = wf.length / 5;
 
     this.fxVao = gl.createVertexArray(); this.fxVbo = gl.createBuffer();
     gl.bindVertexArray(this.fxVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.fxVbo);
@@ -205,7 +201,15 @@ export class SunlineRenderer {
 
   buildDynamicFx(world, camR, camU) {
     this.fx.length = 0;
-    const t = world.elapsed;
+    const t = world.elapsed, act = getActivePosition(world);
+    // Diagonal Volumetric Golden Sunshafts slanting down along the live Terminator curtain!
+    const tBase = world.sunlinePos, tx = -SUNLINE_DIR.z, tz = SUNLINE_DIR.x, projT = act.x * tx + act.z * tz;
+    for (let k = -2; k <= 2; k++) {
+      const along = projT + k * 56, bx = SUNLINE_DIR.x * (tBase - 14) + tx * along, bz = SUNLINE_DIR.z * (tBase - 14) + tz * along;
+      const by = surfaceHeight(bx, bz) + 2, topX = bx - SUNLINE_DIR.x * 58, topZ = bz - SUNLINE_DIR.z * 58, topY = by + 110;
+      const w = 13;
+      this.fxQuad([bx - tx * w, by, bz - tz * w], [bx + tx * w, by, bz + tz * w], [topX + tx * w * 1.4, topY, topZ + tz * w * 1.4], [topX - tx * w * 1.4, topY, topZ - tz * w * 1.4], 1.0, 0.66, 0.20, 0.048, 0.0, [-0.9, 0], [0.9, 0], [0.9, 0], [-0.9, 0]);
+    }
     if (world.plannedRoute.length >= 2) {
       const pts = sampleRouteRibbon(world.plannedRoute, 4.5);
       for (let i = 0; i < pts.length - 1; i++) {
@@ -217,15 +221,18 @@ export class SunlineRenderer {
     }
     if (world.headlightsOn) {
       const c = world.crawler, fx = Math.cos(c.yaw) * Math.cos(c.pitch), fy = Math.sin(c.pitch) - 0.06, fz = Math.sin(c.yaw) * Math.cos(c.pitch), rx = -Math.sin(c.yaw), rz = Math.cos(c.yaw);
-      const a = 0.065 + (1 - daylightFactorAt(c.x, c.z, world.sunlinePos)) * 0.095;
-      for (const s of [-1, 1]) this.fxCone(c.x + fx * 2.9 + rx * s * 0.94, c.y + 1.72 + Math.sin(c.pitch) * 2.6, c.z + fz * 2.9 + rz * s * 0.94, fx, fy, fz, rx, rz, 48, 7, a);
+      const a = 0.07 + (1 - daylightFactorAt(c.x, c.z, world.sunlinePos)) * 0.10;
+      for (const s of [-1, 1]) this.fxCone(c.x + fx * 2.9 + rx * s * 0.94, c.y + 1.72 + Math.sin(c.pitch) * 2.6, c.z + fz * 2.9 + rz * s * 0.94, fx, fy, fz, rx, rz, 50, 7.2, a);
     }
     if (world.mode === 'glider') {
       const e = world.explorer, fx = Math.cos(e.yaw), fz = Math.sin(e.yaw), rx = -fz, rz = fx;
-      for (const s of [-1, 1]) for (let k = 0; k < 10; k++) {
-        const bk = 0.8 + k * 1.45;
-        this.fxBill(e.x - fx * bk + rx * s * (4.1 - k * 0.06), e.y + 3.4 - k * 0.08, e.z - fz * bk + rz * s * (4.1 - k * 0.06), 0.42 + k * 0.06, camR, camU, 1, 0.82, 0.34, (1 - k / 10) * 0.55);
+      for (const s of [-1, 1]) for (let k = 0; k < 12; k++) {
+        const bk = 0.8 + k * 1.4;
+        this.fxBill(e.x - fx * bk + rx * s * (4.2 - k * 0.05), e.y + 3.4 - k * 0.07, e.z - fz * bk + rz * s * (4.2 - k * 0.05), 0.46 + k * 0.06, camR, camU, 1 - k * 0.05, 0.86, 0.36 + k * 0.04, (1 - k / 12) * 0.56);
       }
+    }
+    for (const sh of world.wildlife.airships) {
+      this.fxBill(sh.x, sh.y + 2.6, sh.z, 3.8, camR, camU, 1.0, 0.68, 0.22, 0.48);
     }
     for (const lm of world.landmarks) {
       const lh = lm.kind === 'lighthouse', px = lh ? lm.x + 8 : lm.beaconX, py = lh ? lm.y + 59 : lm.beaconY + 1.4, pz = lh ? lm.z - 2 : lm.beaconZ;
@@ -247,14 +254,22 @@ export class SunlineRenderer {
       } else this.fxPillar(lm.beaconX, lm.beaconY + 1.5, lm.beaconZ, 52, 0.75, [0.28, 0.84, 1], 0.08 + (0.5 + 0.5 * Math.sin(t * 2.2 + lm.index)) * 0.05);
     }
     for (const op of world.outposts) {
-      this.fxBill(op.x, op.y + 1.7, op.z, 2.2, camR, camU, 1, 0.56, 0.12, 0.62);
+      this.fxBill(op.x, op.y + 1.7, op.z, 2.3, camR, camU, 1, 0.56, 0.12, 0.65);
       for (let i = 0; i < 5; i++) { const cy = (t * 0.75 + i / 5 + op.index * 0.2) % 1; this.fxBill(op.x + Math.sin(t * 2 + i * 2) * 0.8, op.y + 1.2 + cy * 9.5, op.z + Math.cos(t * 1.8 + i) * 0.8, 0.24 + (1 - cy) * 0.25, camR, camU, 1, 0.65, 0.18, (1 - cy) * 0.85); }
+    }
+    // Gentle curling hearth smoke plumes rising from outpost cabin chimneys!
+    for (let ci = 0; ci < this.chimneys.length; ci++) {
+      const ch = this.chimneys[ci];
+      if (Math.hypot(ch.x - act.x, ch.z - act.z) > 260) continue;
+      for (let k = 0; k < 4; k++) {
+        const cy = (t * 0.28 + k * 0.25 + ci * 0.19) % 1;
+        this.fxBill(ch.x - cy * 3.8 + Math.sin(t + k + ci) * 0.5, ch.y + cy * 8.5, ch.z + cy * 1.6, 0.75 + cy * 1.45, camR, camU, 0.76, 0.80, 0.88, (1 - cy) * 0.22);
+      }
     }
     for (const v of world.vents) for (let i = 0; i < 4; i++) {
       const cy = (t * 0.45 + i * 0.25 + v.index * 0.17) % 1;
       this.fxBill(v.x + Math.sin(t + i * 2) * 1.3, v.y + 2.5 + cy * 15, v.z + Math.cos(t * 0.8 + i) * 1.3, 1.5 + cy * 2.5, camR, camU, 0.32, 0.94, 0.88, (1 - cy) * 0.26);
     }
-    const act = getActivePosition(world);
     for (const p of this.snowSeeds) {
       const wx = act.x + (((p.ox - t * 6.5) % 115 + 172.5) % 115 - 57.5), wz = act.z + (((p.oz + t * 3.2) % 115 + 172.5) % 115 - 57.5);
       const wy = act.y + (((p.oy - t * p.spd) % 34 + 34) % 34) - 2, d = daylightFactorAt(wx, wz, world.sunlinePos);
@@ -283,7 +298,7 @@ export class SunlineRenderer {
   }
 
   render(world) {
-    const gl = this.gl, w = this.canvas.width, h = this.canvas.height, cam = world.camera;
+    const gl = this.gl, w = this.canvas.width, h = this.canvas.height, cam = world.camera, t = world.elapsed;
     const view = mLook(cam.x, cam.y, cam.z, cam.lookX, cam.lookY, cam.lookZ);
     const vp = mMul(mPersp(0.97738, w / h, 0.6, 1650), view), ivp = mInv(vp);
     const camR = [view[0], view[4], view[8]], camU = [view[1], view[5], view[9]];
@@ -293,67 +308,72 @@ export class SunlineRenderer {
 
     const cr = world.crawler, ex = world.explorer;
     const mCar = mEnt(cr.x, cr.y, cr.z, cr.yaw, cr.pitch, cr.roll, 1);
-    const bob = world.mode === 'glider' ? 0 : (ex.speed > 0.5 ? Math.abs(Math.sin(ex.stridePhase)) * 0.14 : Math.sin(world.elapsed * 2.2) * 0.04);
+    const bob = world.mode === 'glider' ? 0 : (ex.speed > 0.5 ? Math.abs(Math.sin(ex.stridePhase)) * 0.14 : Math.sin(t * 2.2) * 0.04);
     const mExp = mEnt(ex.x, ex.y + bob, ex.z, ex.yaw, world.mode === 'glider' ? ex.pitch : (ex.cranking ? 0.22 : clamp(ex.speed * 0.012, 0, 0.18)), ex.bank || 0, 1.4);
+    const mArm = mEnt(92, 74.2, -153, t * 0.45, Math.sin(t * 0.3) * 0.15, 0, 1);
+    const airMats = world.wildlife.airships.map((sh) => mEnt(sh.x, sh.y, sh.z, sh.yaw, Math.sin(t * 0.9 + sh.phase) * 0.04, 0, 1.15));
+    const cv = world.wildlife.convoy;
+    const mConvoy = mEnt(cv.x, cv.y, cv.z, cv.yaw, 0, 0, 0.78);
 
     // PASS 0: 2048x2048 Directional Shadow Map
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sFbo); gl.viewport(0, 0, this.sSize, this.sSize);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.shadP); gl.uniformMatrix4fv(this.uShad.uLightViewProj, false, lvp);
-    gl.uniformMatrix4fv(this.uShad.uModel, false, this.id);
-    gl.bindVertexArray(this.mTerrain.vao); gl.drawArrays(gl.TRIANGLES, 0, this.mTerrain.count);
-    gl.bindVertexArray(this.mLandmarks.vao); gl.drawArrays(gl.TRIANGLES, 0, this.mLandmarks.count);
-    gl.uniformMatrix4fv(this.uShad.uModel, false, mCar); gl.bindVertexArray(this.mCrawler.vao); gl.drawArrays(gl.TRIANGLES, 0, this.mCrawler.count);
-    if (world.mode !== 'vehicle' || world.phase === 'victory') { gl.uniformMatrix4fv(this.uShad.uModel, false, mExp); gl.bindVertexArray(this.mExplorer.vao); gl.drawArrays(gl.TRIANGLES, 0, this.mExplorer.count); }
+    const drawS = (m, mat) => { gl.uniformMatrix4fv(this.uShad.uModel, false, mat); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count); };
+    drawS(this.mTerrain, this.id); drawS(this.mLandmarks, this.id); drawS(this.mCrawler, mCar); drawS(this.mCrawler, mConvoy);
+    for (const m of airMats) drawS(this.mAirship, m);
+    if (world.mode !== 'vehicle' || world.phase === 'victory') drawS(this.mExplorer, mExp);
     gl.useProgram(this.shadInstP); gl.uniformMatrix4fv(this.uShadI.uLightViewProj, false, lvp);
     for (const g of this.instGroups) { gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, g.vCount, g.iCount); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    // PASS 1: Sky & Aurora Dome
+    // PASS 1: Sunset-to-Aurora Sky Dome
     gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.useProgram(this.skyP);
     gl.uniformMatrix4fv(this.uSky.uInvViewProj, false, ivp); gl.uniform3f(this.uSky.uCamPos, cam.x, cam.y, cam.z);
-    gl.uniform2f(this.uSky.uSunlineDir, SUNLINE_DIR.x, SUNLINE_DIR.z); gl.uniform1f(this.uSky.uTime, world.elapsed);
+    gl.uniform2f(this.uSky.uSunlineDir, SUNLINE_DIR.x, SUNLINE_DIR.z); gl.uniform1f(this.uSky.uTime, t);
     gl.uniform1f(this.uSky.uAuroraSurge, world.auroraSurge); gl.uniform1f(this.uSky.uCamDayFactor, daylightFactorAt(cam.x, cam.z, world.sunlinePos));
     gl.bindVertexArray(this.skyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const bA = new Float32Array(20), oA = new Float32Array(16), vA = new Float32Array(24);
     world.landmarks.forEach((lm, i) => { bA.set([lm.beaconX, lm.beaconY + 3.2, lm.beaconZ, lm.lit ? 4.2 : lm.igniting ? 1.8 + lm.igniteProgress * 3.4 : 0.35], i * 4); });
-    world.outposts.forEach((op, i) => { oA.set([op.x, op.y + 3.2, op.z, 2.4], i * 4); });
+    world.outposts.forEach((op, i) => { oA.set([op.x, op.y + 3.2, op.z, 2.6], i * 4); });
     world.vents.forEach((v, i) => { vA.set([v.x, v.y + 3, v.z, 1.65], i * 4); });
 
-    // PASS 2: Shadow-Mapped World, Dynamic Entities & Instanced Ecosystems
+    // PASS 2: Shadow-Mapped Procedural PBR World + Dynamic Living Actors
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sTex);
     gl.useProgram(this.worldP); this.setSharedUniforms(this.uWorld, world, vp, lvp, bA, oA, vA);
 
     const draw = (m, mat, nm) => { gl.uniformMatrix4fv(this.uWorld.uModel, false, mat); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nm); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count); };
-    draw(this.mTerrain, this.id, this.idN); draw(this.mLandmarks, this.id, this.idN);
+    draw(this.mTerrain, this.id, this.idN); draw(this.mLandmarks, this.id, this.idN); draw(this.mArmillary, mArm, nMat(mArm));
     gl.bindVertexArray(this.mRotor.vao);
-    for (const lm of world.landmarks) { const m = mEnt(lm.beaconX, lm.beaconY + 0.8, lm.beaconZ, world.elapsed * (lm.lit ? 2.4 : lm.igniting ? 5.5 : 0.45) + lm.index, 0, 0, lm.lit ? 1.25 : 1.05); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mRotor.count); }
-    draw(this.mCrawler, mCar, nMat(mCar));
+    for (const lm of world.landmarks) { const m = mEnt(lm.beaconX, lm.beaconY + 0.8, lm.beaconZ, t * (lm.lit ? 2.4 : lm.igniting ? 5.5 : 0.45) + lm.index, 0, 0, lm.lit ? 1.25 : 1.05); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mRotor.count); }
+    draw(this.mCrawler, mCar, nMat(mCar)); draw(this.mCrawler, mConvoy, nMat(mConvoy));
     const mD = mEnt(cr.x - Math.cos(cr.yaw) * 0.4, cr.y + 3.08, cr.z - Math.sin(cr.yaw) * 0.4, cr.dishAngle, 0.25, 0, 1);
     draw(this.mDish, mD, nMat(mD));
     if (world.mode !== 'vehicle' || world.phase === 'victory') { draw(this.mExplorer, mExp, nMat(mExp)); if (world.mode === 'glider') draw(this.mGlider, mExp, nMat(mExp)); }
+    for (const m of airMats) draw(this.mAirship, m, nMat(m));
+    for (let i = 0; i < SCHOONERS.length; i++) { const s = SCHOONERS[i], m = mEnt(s.x, SEA_LEVEL + Math.sin(t * 1.4 + i * 2) * 0.18, s.z, s.yaw, Math.sin(t * 1.1 + i) * 0.04, Math.cos(t * 1.3 + i) * 0.05, 1); draw(this.mSchooner, m, nMat(m)); }
     gl.bindVertexArray(this.mBlades.vao);
-    for (let i = 0; i < this.turbineData.length; i += 8) { const m = mEnt(this.turbineData[i], this.turbineData[i + 1] + 16.5, this.turbineData[i + 2], this.turbineData[i + 4], world.elapsed * 2.2 + i, 0, 1); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mBlades.count); }
+    for (let i = 0; i < this.turbineData.length; i += 8) { const m = mEnt(this.turbineData[i], this.turbineData[i + 1] + 16.5, this.turbineData[i + 2], this.turbineData[i + 4], t * 2.2 + i, 0, 1); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mBlades.count); }
     gl.bindVertexArray(this.mBird.vao);
-    for (const b of world.wildlife.birds) { const a = world.elapsed * b.speed + b.phase, m = mEnt(b.cx + Math.cos(a) * b.radius, b.alt + Math.sin(a * 2) * 3.5, b.cz + Math.sin(a) * b.radius, a + 1.57, Math.sin(world.elapsed * 6 + b.phase) * 0.14, 0.22, 1.35); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mBird.count); }
+    for (const b of world.wildlife.birds) { const a = t * b.speed + b.phase, m = mEnt(b.cx + Math.cos(a) * b.radius, b.alt + Math.sin(a * 2) * 3.5, b.cz + Math.sin(a) * b.radius, a + 1.57, Math.sin(t * 6 + b.phase) * 0.14, 0.22, 1.35); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mBird.count); }
     gl.bindVertexArray(this.mCaribou.vao);
-    for (const cb of world.wildlife.caribou) { const cx = cb.homeX + Math.sin(world.elapsed * 0.18 + cb.phase) * 9, cz = cb.homeZ + Math.cos(world.elapsed * 0.15 + cb.phase) * 9, m = mEnt(cx, surfaceHeight(cx, cz), cz, Math.atan2(-Math.sin(world.elapsed * 0.15 + cb.phase), Math.cos(world.elapsed * 0.18 + cb.phase)), 0, 0, 1.15); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mCaribou.count); }
+    for (const cb of world.wildlife.caribou) { const cx = cb.homeX + Math.sin(t * 0.18 + cb.phase) * 9, cz = cb.homeZ + Math.cos(t * 0.15 + cb.phase) * 9, m = mEnt(cx, surfaceHeight(cx, cz), cz, Math.atan2(-Math.sin(t * 0.15 + cb.phase), Math.cos(t * 0.18 + cb.phase)), 0, 0, 1.05); gl.uniformMatrix4fv(this.uWorld.uModel, false, m); gl.uniformMatrix3fv(this.uWorld.uNormalMat, false, nMat(m)); gl.drawArrays(gl.TRIANGLES, 0, this.mCaribou.count); }
 
     gl.useProgram(this.instP); this.setSharedUniforms(this.uInst, world, vp, lvp, bA, oA, vA);
     for (const g of this.instGroups) { gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, g.vCount, g.iCount); }
 
-    // PASS 2.5: Animated Fresnel Reflective Water
+    // PASS 2.5: Shoreline-Foam Fresnel Reflective Water
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.waterP);
     gl.uniformMatrix4fv(this.uWater.uViewProj, false, vp); gl.uniform3f(this.uWater.uCamPos, cam.x, cam.y, cam.z);
     gl.uniform2f(this.uWater.uSunlineDir, SUNLINE_DIR.x, SUNLINE_DIR.z); gl.uniform1f(this.uWater.uSunlinePos, world.sunlinePos);
-    gl.uniform1f(this.uWater.uTime, world.elapsed); gl.uniform1f(this.uWater.uAuroraSurge, world.auroraSurge); gl.uniform4fv(this.uWater['uBeacons[0]'], bA);
+    gl.uniform1f(this.uWater.uTime, t); gl.uniform1f(this.uWater.uAuroraSurge, world.auroraSurge); gl.uniform4fv(this.uWater['uBeacons[0]'], bA);
     gl.bindVertexArray(this.waterVao); gl.drawArrays(gl.TRIANGLES, 0, this.waterCount);
 
-    // PASS 3: Soft Additive Beams, Route Ribbon, Campfires & Glider Trails
+    // PASS 3: Volumetric Sunshafts, Beams, Route Ribbon, Chimney Smoke, Campfires & Glider Contrails
     this.buildDynamicFx(world, camR, camU);
     if (this.fx.length > 0) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.useProgram(this.fxP);
