@@ -1,13 +1,14 @@
-// Multi-biome heightfield, emerald canyon river, viaduct deck, observatory ramp, and Dijkstra route planner.
-import { LANDMARK_SPECS as LS, OUTPOST_SPECS as OS, RIVER_LEVEL, ROUTE_EDGES, ROUTE_NODES as RN, SEA_LEVEL } from './config.js';
+// Multi-biome heightfield, Freeze-Thaw sea-ice/river crossings, viaduct deck, observatory ramp & Dijkstra router.
+import { LANDMARK_SPECS as LS, OUTPOST_SPECS as OS, RIVER_LEVEL, ROUTE_EDGES, ROUTE_NODES as RN, SEA_LEVEL, SUNLINE_DIR } from './config.js';
 import { clamp, fbm2D, lerp, smoothstep } from './random.js';
 
-const { hypot, sin, cos, abs, max, min, pow, exp, sqrt, ceil } = Math;
+const { hypot, sin, cos, abs, max, pow, exp, sqrt, ceil } = Math;
 const NBM = new Map(RN.map((n) => [n.id, n]));
 const RDS = ROUTE_EDGES.map(([aId, bId]) => { const a = NBM.get(aId), b = NBM.get(bId), dx = b.x - a.x, dz = b.z - a.z; return { a, b, dx, dz, l2: dx * dx + dz * dz }; });
 export const VIADUCT_SPAN = Object.freeze({ ax: -158, az: 92, bx: -22, bz: 18, deckY: 22.8, halfWidth: 7.8 });
 export const OBSERVATORY_RAMP = Object.freeze({ ax: 54, az: -118, ay: 31.5, bx: 82, bz: -135, by: 42.6, halfWidth: 5.5 });
 
+export const isWaterFrozenAt = (x, z, sunlinePos) => (x * SUNLINE_DIR.x + z * SUNLINE_DIR.z - sunlinePos) > -4;
 export function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 > 1e-6 ? clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1) : 0;
   const ex = px - (ax + dx * t), ez = pz - (az + dz * t); return { distSq: ex * ex + ez * ez, t };
@@ -47,8 +48,24 @@ export function rawGroundHeight(x, z) {
 }
 
 export function isOnViaductDeck(x, z) { const r = pointToSegmentDistSq(x, z, VIADUCT_SPAN.ax, VIADUCT_SPAN.az, VIADUCT_SPAN.bx, VIADUCT_SPAN.bz); return r.t > 0.01 && r.t < 0.99 && r.distSq <= VIADUCT_SPAN.halfWidth * VIADUCT_SPAN.halfWidth; }
-export const surfaceHeight = (x, z) => { const b = max(rawGroundHeight(x, z), SEA_LEVEL); return isOnViaductDeck(x, z) ? max(b, VIADUCT_SPAN.deckY) : b; };
-export function surfaceNormal(x, z) { const e = 1.6, nx = surfaceHeight(x - e, z) - surfaceHeight(x + e, z), nz = surfaceHeight(x, z - e) - surfaceHeight(x, z + e), iv = 1 / hypot(nx, 3.2, nz); return { x: nx * iv, y: 3.2 * iv, z: nz * iv }; }
+export function isDeepOpenWater(x, z, sunlinePos = -45) {
+  if (isOnViaductDeck(x, z) || isWaterFrozenAt(x, z, sunlinePos)) return false;
+  const h = rawGroundHeight(x, z);
+  return (h < SEA_LEVEL - 0.15 && x > 325) || (h < RIVER_LEVEL - 0.35 && gorgeRiverDistance(x, z).dist < 26);
+}
+export function surfaceHeight(x, z, sunlinePos = -45) {
+  const raw = rawGroundHeight(x, z);
+  let b = max(raw, SEA_LEVEL);
+  if (isWaterFrozenAt(x, z, sunlinePos)) {
+    if (raw < SEA_LEVEL && x > 315) b = max(b, SEA_LEVEL + 0.18);
+    if (raw < RIVER_LEVEL && gorgeRiverDistance(x, z).dist < 30) b = max(b, RIVER_LEVEL + 0.18);
+  }
+  return isOnViaductDeck(x, z) ? max(b, VIADUCT_SPAN.deckY) : b;
+}
+export function surfaceNormal(x, z, sunlinePos = -45) {
+  const e = 1.6, nx = surfaceHeight(x - e, z, sunlinePos) - surfaceHeight(x + e, z, sunlinePos), nz = surfaceHeight(x, z - e, sunlinePos) - surfaceHeight(x, z + e, sunlinePos), iv = 1 / hypot(nx, 3.2, nz);
+  return { x: nx * iv, y: 3.2 * iv, z: nz * iv };
+}
 export function classifyBiome(x, z, y, sl) {
   if (y <= SEA_LEVEL + 0.35 && x > 315) return 'sea';
   if (y <= RIVER_LEVEL + 0.25 && gorgeRiverDistance(x, z).dist < 32) return 'river';
@@ -79,8 +96,8 @@ export function planRoutePoints(sx, sz, tx, tz) {
   for (let i = 0; i < path.length; i++) if (!(i === 0 && hypot(path[i].x - sx, path[i].z - sz) < 28 && path.length > 1)) out.push(path[i]);
   const last = out[out.length - 1]; if (hypot(last.x - tx, last.z - tz) > 8) out.push({ x: tx, z: tz }); return out;
 }
-export function sampleRouteRibbon(wps, step = 5) {
+export function sampleRouteRibbon(wps, step = 5, sunlinePos = -45) {
   const out = [];
-  for (let i = 0; i < wps.length - 1; i++) { const a = wps[i], b = wps[i + 1], n = max(1, ceil(hypot(b.x - a.x, b.z - a.z) / step)); for (let s = 0; s < n; s++) { const t = s / n, x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t); out.push({ x, y: surfaceHeight(x, z) + 0.42, z }); } }
-  const e = wps[wps.length - 1]; if (e) out.push({ x: e.x, y: surfaceHeight(e.x, e.z) + 0.42, z: e.z }); return out;
+  for (let i = 0; i < wps.length - 1; i++) { const a = wps[i], b = wps[i + 1], n = max(1, ceil(hypot(b.x - a.x, b.z - a.z) / step)); for (let s = 0; s < n; s++) { const t = s / n, x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t); out.push({ x, y: surfaceHeight(x, z, sunlinePos) + 0.42, z }); } }
+  const e = wps[wps.length - 1]; if (e) out.push({ x: e.x, y: surfaceHeight(e.x, e.z, sunlinePos) + 0.42, z: e.z }); return out;
 }

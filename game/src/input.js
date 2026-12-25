@@ -1,6 +1,6 @@
-// Keyboard & mouse input controller for driving, climbing, gliding, time/weather cycle, winch recovery & map clicks.
+// Keyboard & mouse controller for driving, climbing, gliding, Sunline Shift [Q/Z], Day/Weather [T/Y], winch [V] & map clicks.
 import { clamp } from './random.js';
-import { cycleTimeOfDay, cycleWeather, pushToast, recoverCrawlerToRoad, toggleGliderMode, toggleRouteMode, toggleVehicleMode, triggerInteraction } from './world-state.js';
+import { cycleTimeOfDay, cycleWeather, pushToast, recoverCrawlerToRoad, shiftSunline, toggleGliderMode, toggleRouteMode, toggleVehicleMode, triggerInteraction } from './world-state.js';
 
 export function createInputController(canvas, getWorld, hud, audio, onRestart) {
   const inp = { forward: false, backward: false, left: false, right: false, boost: false, jump: false };
@@ -23,6 +23,8 @@ export function createInputController(canvas, getWorld, hud, audio, onRestart) {
     if (c === 'KeyE') toggleVehicleMode(w);
     else if (c === 'KeyG') toggleGliderMode(w);
     else if (c === 'Tab' && w.phase === 'playing') toggleRouteMode(w);
+    else if (c === 'KeyQ' && w.phase === 'playing') shiftSunline(w, -1);
+    else if (c === 'KeyZ' && w.phase === 'playing') shiftSunline(w, 1);
     else if (c === 'KeyT' && w.phase === 'playing') cycleTimeOfDay(w);
     else if (c === 'KeyY' && w.phase === 'playing') cycleWeather(w);
     else if (c === 'KeyV' && w.phase === 'playing') recoverCrawlerToRoad(w);

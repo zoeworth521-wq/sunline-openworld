@@ -1,4 +1,4 @@
-// WebGL2 GLSL ES 3.00 Shaders for SUNLINE v4 (PBR + HDR/SSAO/Bloom/GodRays + Day/Weather + Tracks).
+// WebGL2 GLSL ES 3.00 Shaders for SUNLINE v5 (PBR + Freeze-Thaw Cracked Sea-Ice/Reflection Water + HDR/SSAO/Bloom/GodRays + Tracks).
 
 export const SKY_VERT = `#version 300 es
 precision highp float;out vec2 vNdc;
@@ -97,12 +97,12 @@ void main(){
   if(iBr>.05){alb*=mix(1.,.92+.1*sin(vWP.y*5.+vWP.x*2.4),iBr*tF);ro=.24;}
   if(vM.x>.75&&abs(N0.y)<.35)alb*=mix(.34,1.12,smoothstep(.05,.09,abs(fract(wU.x*1.25)-.5))*smoothstep(.05,.09,abs(fract(wU.y*1.25)-.5)));
   N=normalize(N);
-  float tD=dot(vWP.xz,uSunlineDir)-uSunlinePos,gD=1.-uNightAmt,sV=clamp(mix(1.-smoothstep(-16.,16.,tD),gD,.48)*(1.-uOvercast*.52),0.,1.),twS=exp(-pow(tD/11.,2.));
+  float tD=dot(vWP.xz,uSunlineDir)-uSunlinePos,gD=1.-uNightAmt,sV=clamp(mix(1.-smoothstep(-14.,14.,tD),gD,.26)*(1.-uOvercast*.52),0.,1.),twS=exp(-pow(tD/13.,2.));
   vec3 sD=normalize(uSunDir);float sh=sampSh(vSP,max(dot(N,sD),0.)),dS=mix(.18+uOvercast*.28,1.,sh),spH=h21(floor(vWP.xz*3.3)),fr=pow(1.-max(dot(N,V),0.),3.4),nV=clamp(1.-sV*.85,0.,1.);
   vec3 lit=pbr(N,V,sD,alb,ro,mt,uSunColor*(3.4*sV))*dS+uSunColor*step(.972,spH)*vM.z*(.45+.55*sin(uTime*4.2+spH*28.))*sV*sh*.45+vec3(1.1,.48,.2)*iS*fr*sV*(.3+.7*sh)*.26;
   lit+=pbr(N,V,normalize(vec3(uSunlineDir.x*.52,.68,uSunlineDir.y*.52)),alb,ro,mt,vec3(.38,.66,1.38)*nV)*mix(.42,1.,sh);
   vec3 hm=mix(mix(vec3(.025,.055,.15),vec3(.16,.18,.28),gD),mix(vec3(.07,.2,.46),uSkyHorizon*.58,gD),N.y*.5+.5);
-  lit+=alb*(hm*.85+mix(vec3(.03,.28,.48),vec3(.05,.65,.52),uAuroraSurge)*(.2+.62*uAuroraSurge)*nV*max(N.y,0.)*.48)*(1.-mt*.55)+vec3(.34,.78,1.15)*fr*nV*.18+alb*vec3(1.85,.48,.07)*twS*(1.-uNightAmt*.65)*(.45+.55*max(dot(N,sD),0.))*dS*.85;
+  lit+=alb*(hm*.85+mix(vec3(.03,.28,.48),vec3(.05,.65,.52),uAuroraSurge)*(.2+.62*uAuroraSurge)*nV*max(N.y,0.)*.48)*(1.-mt*.55)+vec3(.34,.78,1.15)*fr*nV*.18+alb*vec3(1.95,.54,.08)*twS*(1.-uNightAmt*.55)*(.45+.55*max(dot(N,sD),0.))*dS*1.12;
   if(uHeadOn>.5){vec3 tF=vWP-uHeadPos;float d=length(tF);if(d<135.&&d>.3){vec3 dF=tF/d;lit+=pbr(N,V,-dF,alb,ro,mt,vec3(4.8,2.95,1.05)*smoothstep(.64,.94,dot(dF,normalize(uHeadDir)))/(1.+d*.018+d*d*.00045));}}
   if(uPlayerLight.w>.01){vec3 dP=uPlayerLight.xyz-vWP;float d=length(dP);if(d<28.)lit+=alb*vec3(1.9,1.12,.38)*(uPlayerLight.w/(1.+d*.1+d*d*.016))*max(dot(N,dP/max(d,.01)),.28);}
   for(int i=0;i<5;i++){float bi=uBeacons[i].w;if(bi>.01){vec3 dB=uBeacons[i].xyz-vWP;float d=length(dB);if(d<150.)lit+=alb*vec3(2.05,1.18,.34)*(bi/(1.+d*.024+d*d*.0007))*max(dot(N,dB/max(d,.01)),.25);}}
@@ -114,25 +114,40 @@ void main(){
 }`;
 
 export const WATER_VERT = `#version 300 es
-precision highp float;layout(location=0)in vec3 aPos;layout(location=1)in vec2 aMeta;uniform mat4 uViewProj;uniform float uTime;out vec3 vWP;out float vK,vDep;
-void main(){vec3 p=aPos;p.y+=sin(p.x*.14+uTime*1.45)*cos(p.z*.12-uTime*1.15)*(aMeta.x<.5?.15:.05)*smoothstep(0.,1.5,aMeta.y);vWP=p;vK=aMeta.x;vDep=aMeta.y;gl_Position=uViewProj*vec4(p,1.);}`;
+precision highp float;layout(location=0)in vec3 aPos;layout(location=1)in vec2 aMeta;
+uniform mat4 uViewProj;uniform vec2 uSunlineDir;uniform float uSunlinePos,uTime;out vec3 vWP;out float vK,vDep,vIce;
+void main(){
+  vec3 p=aPos; float ice=aMeta.x<1.5?smoothstep(-10.,10.,dot(p.xz,uSunlineDir)-uSunlinePos):0.;
+  float wv=sin(p.x*.14+uTime*1.45)*cos(p.z*.12-uTime*1.15)*(aMeta.x<.5?.15:.05)*smoothstep(0.,1.5,aMeta.y)*(1.-ice);
+  p.y+=wv+ice*.14; vWP=p; vK=aMeta.x; vDep=aMeta.y; vIce=ice; gl_Position=uViewProj*vec4(p,1.);
+}`;
 
 export const WATER_FRAG = `#version 300 es
-precision highp float;in vec3 vWP;in float vK,vDep;out vec4 outColor;
-uniform vec3 uCamPos,uSunDir,uSunColor,uSkyHorizon;uniform vec2 uSunlineDir;uniform float uSunlinePos,uTime,uAuroraSurge,uNightAmt,uBlizzard;uniform vec4 uBeacons[5];
+precision highp float;in vec3 vWP;in float vK,vDep,vIce;out vec4 outColor;
+uniform vec3 uCamPos,uSunDir,uSunColor,uSkyHorizon;uniform vec2 uSunlineDir;uniform float uSunlinePos,uTime,uAuroraSurge,uNightAmt,uBlizzard;uniform vec4 uBeacons[5],uOutposts[4];
 void main(){
   vec3 V=normalize(uCamPos-vWP);float cD=length(vWP-uCamPos),wF=1./(1.+cD*.012);
   float w1=cos(vWP.x*.22+vWP.z*.14+uTime*1.5),w2=sin(vWP.x*.16-vWP.z*.26-uTime*1.1),w3=sin(vWP.x*.52+vWP.z*.44+uTime*2.1)*wF;
-  vec3 N=normalize(vec3((w1*.055+w3*.024)*wF,1.,(w2*.055-w3*.024)*wF));
-  float dF=clamp(mix(1.-smoothstep(-20.,20.,dot(vWP.xz,uSunlineDir)-uSunlinePos),1.-uNightAmt,.45),0.,1.),fr=pow(1.-max(dot(N,V),0.),3.8),sh=1.-smoothstep(0.,2.2,vDep);
-  vec3 dp=vK>1.5?vec3(.07,.82,.76):vK>.5?mix(vec3(.025,.24,.35),vec3(.08,.42,.46),dF):mix(vec3(.008,.045,.16),vec3(.07,.22,.36),dF);
-  vec3 R=reflect(-V,N),aR=mix(vec3(.03,.66,.54),vec3(.34,.2,.82),.5+.5*sin(vWP.x*.018+sin(vWP.z*.016)*1.8+uTime*.45))*(.2+.58*uAuroraSurge)*(1.-dF*.75);
-  vec3 col=mix(mix(dp,mix(vec3(.08,.44,.56),vec3(.22,.64,.62),dF),sh*.75),uSkyHorizon*.85+aR,clamp(.18+fr*.78,0.,.92));
+  vec3 N=normalize(vec3((w1*.055+w3*.024)*wF*(1.-vIce*.82),1.,(w2*.055-w3*.024)*wF*(1.-vIce*.82)));
+  float dF=clamp(mix(1.-vIce,1.-uNightAmt,.32),0.,1.),fr=pow(1.-max(dot(N,V),0.),3.6),sh=1.-smoothstep(0.,2.2,vDep);
+  vec3 dp=vK>1.5?vec3(.07,.82,.76):vK>.5?mix(vec3(.025,.24,.35),vec3(.08,.44,.48),dF):mix(vec3(.008,.045,.16),vec3(.07,.24,.38),dF);
+  vec3 R=reflect(-V,N),aR=mix(vec3(.04,.74,.62),vec3(.38,.22,.88),.5+.5*sin(vWP.x*.018+sin(vWP.z*.016)*1.8+uTime*.45))*(.24+.64*uAuroraSurge)*(1.-dF*.72);
+  vec3 liq=mix(mix(dp,mix(vec3(.08,.44,.56),vec3(.24,.68,.64),dF),sh*.75),uSkyHorizon*.9+aR,clamp(.22+fr*.74,0.,.92));
   float fm=smoothstep(.65,.02,vDep)*.92+smoothstep(.62,.94,sin(vDep*5.2-uTime*2.8+sin(vWP.x*.18+vWP.z*.15)*2.))*smoothstep(2.1,.25,vDep)*.55;
-  col=mix(col,mix(vec3(.55,.84,.96),vec3(1.15,.95,.76),dF),clamp(fm*(.45+.55*wF),0.,.92))+uSunColor*pow(max(dot(R,normalize(uSunDir)),0.),72.)*dF*(1.-uBlizzard*.8)*2.2;
-  for(int i=0;i<5;i++)if(uBeacons[i].w>1.)col+=vec3(2.1,1.25,.4)*pow(max(dot(R,normalize(uBeacons[i].xyz+vec3(0,38,0)-vWP)),0.),30.)/(1.+length(uBeacons[i].xz-vWP.xz)*.008)*uBeacons[i].w*.52;
+  liq=mix(liq,mix(vec3(.55,.84,.96),vec3(1.15,.95,.76),dF),clamp(fm*(.45+.55*wF),0.,.92))+uSunColor*pow(max(dot(R,normalize(uSunDir)),0.),72.)*dF*(1.-uBlizzard*.8)*2.3;
+  // Cracked translucent Arctic Sea-Ice sheet on the frozen Polar Night side (solid & driveable!)
+  float c1=abs(sin(vWP.x*.16+sin(vWP.z*.11)*2.4)*cos(vWP.z*.18-cos(vWP.x*.13)*2.1));
+  float c2=abs(sin((vWP.x+vWP.z)*.28+sin((vWP.x-vWP.z)*.19)*1.6));
+  float crack=smoothstep(.16,.02,c1)*.85+smoothstep(.12,.015,c2)*.55;
+  vec3 iceCol=mix(vec3(.16,.44,.72),vec3(.42,.74,.96),clamp(.35+fr*.6+sh*.35,0.,1.));
+  iceCol=mix(iceCol,vec3(.88,.97,1.15),clamp(crack+sh*.45,0.,1.))+aR*.45;
+  float meltEdge=exp(-pow((vIce-.5)*7.5,2.));
+  vec3 col=mix(liq,iceCol,vIce)+vec3(1.35,.68,.18)*meltEdge*.75;
+  // Mirror-like reflections of glowing Beacons & Outpost warm lights across water & polished ice
+  for(int i=0;i<5;i++)if(uBeacons[i].w>1.)col+=vec3(2.2,1.3,.42)*pow(max(dot(R,normalize(uBeacons[i].xyz+vec3(0,36,0)-vWP)),0.),24.)/(1.+length(uBeacons[i].xz-vWP.xz)*.007)*uBeacons[i].w*.58;
+  for(int i=0;i<4;i++){float d=length(uOutposts[i].xz-vWP.xz);if(d<110.)col+=vec3(1.9,1.05,.35)*pow(max(dot(R,normalize(uOutposts[i].xyz+vec3(0,12,0)-vWP)),0.),16.)/(1.+d*.04)*.75;}
   if(vK>1.5)col+=vec3(.16,.94,.86)*.55;
-  outColor=vec4(mix(col,uSkyHorizon*.82,clamp((1.-exp(-pow(cD/mix(760.,210.,uBlizzard),1.72)))*.84,0.,.9)),clamp(.84+sh*.14,.84,.96));
+  outColor=vec4(mix(col,uSkyHorizon*.82,clamp((1.-exp(-pow(cD/mix(760.,210.,uBlizzard),1.72)))*.84,0.,.9)),clamp(.85+vIce*.14+sh*.1,.85,.99));
 }`;
 
 export const TRACK_VERT = `#version 300 es

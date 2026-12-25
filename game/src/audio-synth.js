@@ -1,4 +1,4 @@
-// Procedural Web Audio API synthesizer for SUNLINE v4 (weather wind, crawler engine, footsteps, glider & beacon chords).
+// Procedural Web Audio API synthesizer for SUNLINE v5 (weather wind, engine, footsteps, Sunline Shift & Keeper chimes).
 import { clamp } from './random.js';
 import { daylightFactorAt, getActivePosition } from './world-state.js';
 
@@ -46,6 +46,8 @@ export class SunlineAudio {
       if (e === 'footstep') this.step();
       else if (e === 'dismount' || e === 'mount') { this.tone(e === 'mount' ? 240 : 190, 0.12, 'sawtooth', 0.08); this.tone(e === 'mount' ? 380 : 280, 0.16, 'triangle', 0.09, 0.06); }
       else if (e === 'glider') { this.tone(392, 0.28, 'sine', 0.09); this.tone(587.3, 0.42, 'triangle', 0.1, 0.08); }
+      else if (e === 'sunshift') [174.6, 261.6, 392].forEach((f, i) => this.tone(f, 0.65, 'sine', 0.085, i * 0.06));
+      else if (e === 'keeper') { this.tone(440, 0.18, 'triangle', 0.08); this.tone(554.4, 0.28, 'sine', 0.09, 0.08); }
       else if (e === 'vent' || e === 'cairn') [523.3, 659.3, 784].forEach((f, i) => this.tone(f, 0.25 + i * 0.08, i < 2 ? 'sine' : 'triangle', 0.09, i * 0.09));
       else if (e === 'beacon-start') { this.tone(220, 0.45, 'sawtooth', 0.06); this.tone(330, 0.55, 'triangle', 0.08, 0.12); }
       else if (e === 'beacon-lit') [261.6, 329.6, 392, 523.3, 659.3].forEach((f, i) => this.tone(f, 0.95, i < 2 ? 'sawtooth' : 'triangle', 0.08, i * 0.07));
