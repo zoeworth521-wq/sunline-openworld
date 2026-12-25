@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/zoeworth521-wq/sunline-openworld/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/zoeworth521-wq/sunline-openworld/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**SUNLINE (v3)** is an original offline 3D WebGL2 open-world polar expedition game featuring real-time 2048×2048 PCF shadows, procedural PBR surface textures (ashlar masonry, timber clapboard, sculpted sastrugi snow normals, brushed brass, ACES filmic lighting), depth-aware shoreline-foam Fresnel reflective water, 3 patrolling Solar Scout Airships, Cape Haven Harbor & moored Ice-Schooners, an autonomous supply convoy, GPU-instanced pine/birch forests, 4 hearth-lit frontier outposts, and tri-mode traversal (Brass Crawler / On-Foot Climber / Solar Thermal Glider). A razor-sharp golden-sunlight / cobalt-polar-night terminator sweeps across five named biomes; switch between Direct Ridge Sprint and Thermal Oasis Detour route strategies on the relief-shaded Living Biome Atlas and ignite all five Solar Beacons before polar night consumes the coast.
+**SUNLINE (v4)** is an original offline 3D WebGL2 realistic polar open-world expedition game featuring baked procedural 256×256 PBR albedo/normal/roughness textures (snow, basalt rock, ashlar masonry, weathered timber), Cook-Torrance GGX shading, 2048×2048 PCF shadows, a multi-pass HDR post-processing pipeline (8-tap Depth SSAO contact shadows, separable HDR Bloom, 14-sample Screen-Space God Rays & ACES filmic grading), smooth continuous Time-of-Day (`Noon → Dusk → Night`) and Weather (`Clear → Light Snow → Polar Blizzard`) transitions, persistent snow footprints & chevron crawler tread decals, rigid orthonormal 4-wheel suspension with spatial sliding collisions and recovery winch, 3 patrolling Solar Airships, Cape Haven Harbor & Ice-Schooners, and tri-mode traversal (Brass Crawler / On-Foot Climber / Solar Thermal Glider).
 
 ## Controls
 
@@ -12,10 +12,10 @@
 - `Shift`: Solar thruster boost (crawler) / Sprint climb (foot) / Glider surge
 - `E`: Switch seamlessly between driving the brass crawler and exploring on foot
 - `G`: Deploy or fold the **Solar Thermal Glider** (ride geothermal updrafts & sunlit thermals)
-- `F`: Ignite Solar Beacon / Synchronize Signal Cairn / Refuel at Outpost Campfires
-- `M`: Toggle full **Living Biome Atlas** (click landmarks or terrain to reroute)
-- `Tab`: Switch route strategy (**Direct Ridge Sprint** vs **Thermal Oasis Detour**)
-- `Mouse Drag` / `Wheel`: Orbit horizon camera and adjust zoom · `H` Lights · `R` Restart
+- `T` / `Y`: Smoothly transition **Time-of-Day** (`Noon → Dusk → Night`) and **Weather** (`Clear → Snow → Blizzard`)
+- `F`: Ignite Solar Beacon / Synchronize Signal Cairn (upgrades torque & glider lift)
+- `M` / `Tab`: Toggle **Living Biome Atlas** / switch route strategy (**Direct Sprint** vs **Thermal Detour**)
+- `V`: Recovery Winch to nearest road · `H` Searchlights · `R` Restart · `Mouse Drag/Wheel` Camera Orbit
 
 ## Run it
 
